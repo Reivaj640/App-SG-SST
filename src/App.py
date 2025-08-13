@@ -1,4 +1,3 @@
-
 "--------------------------------------------------------------------"
     #Esta es la Versión 0.1 del código de la aplicación SG-SST
 "--------------------------------------------------------------------"
@@ -26,6 +25,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 import torch
 import warnings
 import fitz
+import time
+from watchdog.observers import Observer
+from watchdog.events import FileSystemEventHandler
+
 
 # --- Constantes ---
 # Define colores y fuentes para un tema consistente
@@ -145,6 +148,43 @@ RESOURCES_SUBMODULES = {
         "7.1.4 Elaboración de Planes de Mejoramiento de medidas y acciones correctivas por autoridades y ARL",
     ]
 }
+
+class DirectoryChangeHandler(FileSystemEventHandler):
+    def __init__(self, callback):
+        super().__init__()
+        self.callback = callback
+
+    def on_any_event(self, event):
+        # Se ignora eventos en directorios de cache
+        if '__pycache__' in event.src_path:
+            return
+        # Llama al callback principal de la app
+        self.callback()
+
+class DirectoryWatcher:
+    def __init__(self, path_to_watch, change_callback):
+        self.path_to_watch = path_to_watch
+        self.change_callback = change_callback
+        self.observer = Observer()
+        self.handler = DirectoryChangeHandler(self.change_callback)
+        self.thread = None
+
+    def start(self):
+        if not os.path.isdir(self.path_to_watch):
+            print(f"[Watcher] Error: La ruta no es un directorio válido: {self.path_to_watch}")
+            return
+        
+        self.observer.schedule(self.handler, self.path_to_watch, recursive=True)
+        self.thread = threading.Thread(target=self.observer.start, daemon=True)
+        self.thread.start()
+        print(f"[Watcher] Vigilante iniciado en: {self.path_to_watch}")
+
+    def stop(self):
+        if self.observer.is_alive():
+            self.observer.stop()
+            self.observer.join() # Espera a que el hilo del observador termine
+            print(f"[Watcher] Vigilante detenido para: {self.path_to_watch}")
+
 
 # --- Componentes de UI Compartidos ---
 
@@ -581,15 +621,29 @@ class ResponsableSgPage(customtkinter.CTkFrame):
 
         self.doc_path = None
         if doc_type == "designacion":
-            designacion_folder_path = os.path.join(base_path, "2. Designación del Responsable SG-SST")
-            if os.path.isdir(designacion_folder_path):
+            # Búsqueda flexible para la carpeta de designación
+            designacion_folder_path = None
+            if base_path and os.path.isdir(base_path):
+                for item in os.listdir(base_path):
+                    if item.startswith("2. Designación del Responsable SG") and os.path.isdir(os.path.join(base_path, item)):
+                        designacion_folder_path = os.path.join(base_path, item)
+                        break
+            
+            if designacion_folder_path:
                 for file in os.listdir(designacion_folder_path):
                     if file.lower().endswith((".docx", ".doc")):
                         self.doc_path = os.path.join(designacion_folder_path, file)
                         break
         elif doc_type == "licencia":
-            licencia_folder_path = os.path.join(base_path, "1. Licencia Responsable del SG-SST")
-            if os.path.isdir(licencia_folder_path):
+            # Búsqueda flexible para la carpeta de licencia
+            licencia_folder_path = None
+            if base_path and os.path.isdir(base_path):
+                for item in os.listdir(base_path):
+                    if item.startswith("1. Licencia Responsable del SG") and os.path.isdir(os.path.join(base_path, item)):
+                        licencia_folder_path = os.path.join(base_path, item)
+                        break
+
+            if licencia_folder_path:
                 for file in os.listdir(licencia_folder_path):
                     if file.lower().endswith(".pdf"):
                         self.doc_path = os.path.join(licencia_folder_path, file)
@@ -1359,7 +1413,7 @@ class VerFuratPage(customtkinter.CTkFrame):
         """Cargar y mostrar el PDF seleccionado."""
         try:
             self.pdf_document = fitz.open(filepath)
-            self.pdf_images.clear()
+            self.pdf_images = []
             for page_num in range(len(self.pdf_document)):
                 page = self.pdf_document.load_page(page_num)
                 pix = page.get_pixmap(dpi=150)
@@ -2129,6 +2183,9 @@ class App(customtkinter.CTk):
         self.current_company = None
         self.current_sidebar_selection = None
         self.llm_chat_window = None
+        self.directory_watcher = None
+        self.last_update_time = 0
+        self.update_lock = threading.Lock()
         
         self.header = Header(self, self.open_settings, self.open_llm_chat)
         
@@ -2152,6 +2209,13 @@ class App(customtkinter.CTk):
         copyright_text = "© 2025 Javier Robles F. Prof. SG-SST - Esp. Gerencia de Proyectos."
         self.copyright_label = customtkinter.CTkLabel(self.footer_frame, text=copyright_text, font=(FONT_FAMILY, 10), text_color=BUTTON_TEXT_COLOR)
         self.copyright_label.grid(row=0, column=0, padx=10, pady=5, sticky="")
+        
+        self.protocol("WM_DELETE_WINDOW", self._on_closing)
+
+    def _on_closing(self):
+        if self.directory_watcher:
+            self.directory_watcher.stop()
+        self.destroy()
 
     def load_configuration(self):
         try:
@@ -2190,28 +2254,72 @@ class App(customtkinter.CTk):
             self.sidebar.update_company_info(self.current_company)
             show_custom_messagebox(master=self, title="Empresa Seleccionada", message=f"Ha seleccionado: {company_name}", icon_type="seleccionar")
             
-            # Validación estricta: la empresa debe tener un mapa de archivos válido y completo.
+            if self.directory_watcher:
+                self.directory_watcher.stop()
+
             if company_name not in self.company_path_maps or not isinstance(self.company_path_maps.get(company_name), dict):
                 show_custom_messagebox(self, "Ruta no Vinculada", f"La empresa '{company_name}' no tiene una ruta de archivos vinculada. Por favor, configúrela en Ajustes.", icon_type="alerta")
                 self.open_settings()
             else:
-                # Si la configuración existe, procedemos a la página por defecto.
+                root_path = self.company_path_maps[company_name].get("root")
+                if root_path:
+                    self.directory_watcher = DirectoryWatcher(root_path, self._handle_directory_change)
+                    self.directory_watcher.start()
                 self.change_page("Recursos")
+
+    def _handle_directory_change(self):
+        with self.update_lock:
+            # Evita actualizaciones muy seguidas (debounce)
+            if time.time() - self.last_update_time < 2:
+                return
+            
+            print(f"Detectado cambio en el directorio de {self.current_company}. Actualizando...")
+            
+            # Lógica para actualizar el mapa de la empresa
+            root_path = self.company_path_maps[self.current_company].get("root")
+            if not root_path:
+                return
+
+            try:
+                # No se necesita un hilo separado aquí si la operación es rápida
+                mapper = DocumentMapper(root_path)
+                structure = mapper.generate_structure()
+                self.company_path_maps[self.current_company] = structure
+                self.save_configuration() # Guardar el nuevo mapa
+                print("Mapa de archivos actualizado y guardado.")
+
+                # Refrescar la UI desde el hilo principal
+                if self.current_sidebar_selection:
+                    self.after(0, self.change_page, self.current_sidebar_selection)
+                
+                self.after(100, lambda: show_custom_messagebox(self, "Actualización", "Los archivos han sido actualizados.", icon_type="info"))
+
+            except Exception as e:
+                print(f"Error actualizando el mapa de archivos: {e}")
+
+            self.last_update_time = time.time()
+
 
     def change_page(self, module_name):
         if module_name == "Salir":
+            if self.directory_watcher:
+                self.directory_watcher.stop()
+                self.directory_watcher = None
             self.current_company = None
             self.sidebar.update_company_info(None)
             self.show_home_page()
             return
+
         if not self.current_company:
             show_custom_messagebox(self, "Advertencia", "Por favor, selecciona una empresa primero en la pantalla de inicio.", icon_type="alerta")
             self.show_home_page()
             return
-        if self.current_sidebar_selection != module_name:
-            self.current_sidebar_selection = module_name
-            self.show_internal_page(module_name)
-            self.sidebar.set_active_button(module_name)
+        
+        # Actualiza la selección ANTES de crear la página
+        self.current_sidebar_selection = module_name
+        self.show_internal_page(module_name)
+        self.sidebar.set_active_button(module_name)
+
 
     def open_settings(self):
         self.show_settings_page()

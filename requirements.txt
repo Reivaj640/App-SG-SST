@@ -91,7 +91,7 @@ huggingface-hub==0.33.2
 humanfriendly==10.0
 hyperframe==5.2.0
 idna==2.10
-imageio==2.37.2
+imageio==2.37.0
 inquirerpy==0.3.4
 intel-openmp==2021.4.0
 isodate==0.7.2
@@ -280,3 +280,4 @@ xlrd==2.0.1
 xsdata==25.4
 xxhash==3.5.0
 yarl==1.18.3
+watchdog==6.0.0
