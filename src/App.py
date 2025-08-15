@@ -12,6 +12,7 @@ import threading
 import json
 from pathlib import Path
 from Mapeo import DocumentMapper
+from remision_utils import PdfProcessor, DocumentGenerator, ExcelHandler
 import re
 import logging
 import traceback
@@ -362,10 +363,24 @@ class Sidebar(customtkinter.CTkFrame):
                 command=lambda name=button_name: self._on_button_click(name),
                 fg_color="transparent", 
                 text_color=BUTTON_TEXT_COLOR,
-                hover_color=BUTTON_ACTIVE_COLOR,
+                hover_color="#4B545D",
                 font=(FONT_FAMILY, FONT_SIZE_BUTTON),
                 anchor="center"
             )
+            
+            # --- Efecto Zoom (Simulado con Fuente) ---
+            def on_enter(event, btn=button, name=button_name):
+                # No aplicar efecto si el botón ya está activo
+                if self.active_button_name != name:
+                    btn.configure(font=(FONT_FAMILY, FONT_SIZE_BUTTON + 1, "bold"))
+
+            def on_leave(event, btn=button):
+                # Siempre volver a la fuente normal al salir
+                btn.configure(font=(FONT_FAMILY, FONT_SIZE_BUTTON))
+
+            button.bind("<Enter>", on_enter)
+            button.bind("<Leave>", on_leave)
+
             button.grid(row=i, column=0, padx=10, pady=5, sticky="ew")
             self.sidebar_buttons[button_name] = button
 
@@ -375,10 +390,10 @@ class Sidebar(customtkinter.CTkFrame):
 
     def set_active_button(self, module_name):
         if self.active_button_name and self.active_button_name in self.sidebar_buttons:
-            self.sidebar_buttons[self.active_button_name].configure(fg_color="transparent", hover_color=BUTTON_ACTIVE_COLOR)
+            self.sidebar_buttons[self.active_button_name].configure(fg_color="transparent", text_color=BUTTON_TEXT_COLOR, hover_color="#4B545D")
         self.active_button_name = module_name
         if module_name and module_name in self.sidebar_buttons:
-            self.sidebar_buttons[module_name].configure(fg_color=BUTTON_ACTIVE_COLOR, hover_color=BUTTON_ACTIVE_COLOR)
+            self.sidebar_buttons[module_name].configure(fg_color=MAIN_CONTENT_BG_COLOR, text_color=HEADER_BG_COLOR, hover_color=MAIN_CONTENT_BG_COLOR)
 
 
 # --- Clases de Página ---
@@ -443,18 +458,312 @@ class HomePage(customtkinter.CTkFrame):
         self.select_company_callback(company_name)
 
 
+class Tooltip:
+    def __init__(self, widget, text):
+        self.widget = widget
+        self.text = text
+        self.tooltip_window = None
+        self.widget.bind("<Enter>", self.show_tooltip)
+        self.widget.bind("<Leave>", self.hide_tooltip)
+
+    def show_tooltip(self, event=None):
+        if self.tooltip_window:
+            return
+        x, y, _, _ = self.widget.bbox("insert")
+        x += self.widget.winfo_rootx() + 20
+        y += self.widget.winfo_rooty() + 20
+
+        self.tooltip_window = customtkinter.CTkToplevel(self.widget)
+        self.tooltip_window.wm_overrideredirect(True)
+        self.tooltip_window.wm_geometry(f"+{x}+{y}")
+
+        label = customtkinter.CTkLabel(self.tooltip_window, text=self.text, fg_color="#4B545D", text_color="white", corner_radius=6, padx=10, pady=5, font=(FONT_FAMILY, 12))
+        label.pack()
+
+    def hide_tooltip(self, event=None):
+        if self.tooltip_window:
+            self.tooltip_window.destroy()
+        self.tooltip_window = None
+
+class AsignacionRecursosPage(customtkinter.CTkFrame):
+    def __init__(self, master, app_instance):
+        super().__init__(master, fg_color="transparent")
+        self.app = app_instance
+
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        
+        main_container = customtkinter.CTkFrame(self, fg_color="transparent")
+        main_container.grid(row=0, column=0, sticky="nsew", padx=50, pady=20)
+        main_container.grid_columnconfigure(0, weight=1)
+
+        title_label = customtkinter.CTkLabel(main_container, text="Asignación de Recursos", font=(FONT_FAMILY, FONT_SIZE_TITLE, "bold"), text_color=HEADER_BG_COLOR)
+        title_label.pack(pady=(0, 30), anchor="center")
+
+        cards_frame = customtkinter.CTkFrame(main_container, fg_color="transparent")
+        cards_frame.pack(pady=10, padx=20, fill="x", expand=True)
+        cards_frame.grid_columnconfigure((0, 1, 2), weight=1)
+
+        card1 = self._create_card(cards_frame, "Mostrar Presupuesto", "Visualiza el presupuesto actual del SG-SST.", lambda: self.show_placeholder("Mostrar Presupuesto"))
+        card1.grid(row=0, column=0, padx=15, pady=15, sticky="nsew")
+
+        card2 = self._create_card(cards_frame, "Editar Presupuesto", "Modifica o actualiza las partidas del presupuesto.", lambda: self.show_placeholder("Editar Presupuesto"))
+        card2.grid(row=0, column=1, padx=15, pady=15, sticky="nsew")
+
+        card3 = self._create_card(cards_frame, "Próxima Función", "Una nueva funcionalidad estará disponible aquí pronto.", lambda: self.show_placeholder("Próxima Función"))
+        card3.grid(row=0, column=2, padx=15, pady=15, sticky="nsew")
+
+    def _create_card(self, master, title, tooltip_text, command):
+        card = customtkinter.CTkFrame(master, fg_color="#F8F9FA", corner_radius=12, border_width=1, border_color="#DEE2E6")
+        card.grid_rowconfigure(0, weight=1)
+        card.grid_columnconfigure(0, weight=1)
+
+        button = customtkinter.CTkButton(
+            card, text=title, command=command, font=(FONT_FAMILY, FONT_SIZE_SUBTITLE, "bold"),
+            fg_color="transparent", text_color=TEXT_COLOR, hover_color="#E9ECEF", height=180
+        )
+        button.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
+        Tooltip(button, text=tooltip_text)
+        return card
+
+    def show_placeholder(self, feature_name):
+        show_custom_messagebox(self, "En Desarrollo", f"La funcionalidad '{feature_name}' se implementará en el futuro.", icon_type="ajustes")
+
+
+class RestriccionesMedicasPage(customtkinter.CTkFrame):
+    def __init__(self, master, app_instance):
+        super().__init__(master, fg_color="transparent")
+        self.app = app_instance
+        self._show_main_menu()
+
+    def _clear_frame(self):
+        for widget in self.winfo_children():
+            widget.destroy()
+
+    def _show_main_menu(self):
+        self._clear_frame()
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        
+        main_container = customtkinter.CTkFrame(self, fg_color="transparent")
+        main_container.grid(row=0, column=0, sticky="nsew", padx=50, pady=20)
+        main_container.grid_columnconfigure(0, weight=1)
+
+        title_label = customtkinter.CTkLabel(main_container, text="Restricciones y Recomendaciones Médicas", font=(FONT_FAMILY, FONT_SIZE_TITLE, "bold"), text_color=HEADER_BG_COLOR)
+        title_label.pack(pady=(0, 30), anchor="center")
+
+        cards_frame = customtkinter.CTkFrame(main_container, fg_color="transparent")
+        cards_frame.pack(pady=10, padx=20, fill="both", expand=True)
+        cards_frame.grid_columnconfigure((0, 1), weight=1)
+
+        card1 = self._create_card(cards_frame, "Ver Remisiones Médicas", "Visualizar el historial de remisiones médicas.", lambda: self.show_placeholder("Ver Remisiones Médicas"))
+        card1.grid(row=0, column=0, padx=15, pady=15, sticky="nsew")
+
+        card2 = self._create_card(cards_frame, "Enviar Remisiones", "Crear y enviar nuevas remisiones y recomendaciones.", self._show_enviar_remision_page)
+        card2.grid(row=0, column=1, padx=15, pady=15, sticky="nsew")
+
+        card3 = self._create_card(cards_frame, "Control de Remisiones", "Realizar seguimiento al estado de las remisiones enviadas.", lambda: self.show_placeholder("Control de Remisiones"))
+        card3.grid(row=1, column=0, padx=15, pady=15, sticky="nsew")
+
+        card4 = self._create_card(cards_frame, "Próxima Función", "Una nueva funcionalidad estará disponible aquí pronto.", lambda: self.show_placeholder("Próxima Función"))
+        card4.grid(row=1, column=1, padx=15, pady=15, sticky="nsew")
+
+    def _show_enviar_remision_page(self):
+        self._clear_frame()
+        enviar_page = EnviarRemisionFrame(self, self.app, back_callback=self._show_main_menu)
+        enviar_page.pack(fill="both", expand=True)
+
+    def _create_card(self, master, title, tooltip_text, command):
+        card = customtkinter.CTkFrame(master, fg_color="#F8F9FA", corner_radius=12, border_width=1, border_color="#DEE2E6")
+        card.grid_rowconfigure(0, weight=1)
+        card.grid_columnconfigure(0, weight=1)
+
+        button = customtkinter.CTkButton(
+            card, text=title, command=command, font=(FONT_FAMILY, FONT_SIZE_SUBTITLE, "bold"),
+            fg_color="transparent", text_color=TEXT_COLOR, hover_color="#E9ECEF", height=180
+        )
+        button.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
+        Tooltip(button, text=tooltip_text)
+        return card
+
+    def show_placeholder(self, feature_name):
+        show_custom_messagebox(self, "En Desarrollo", f"La funcionalidad '{feature_name}' se implementará en el futuro.", icon_type="ajustes")
+
+
+class EnviarRemisionFrame(customtkinter.CTkFrame):
+    def __init__(self, master, app_instance, back_callback):
+        super().__init__(master, fg_color=MAIN_CONTENT_BG_COLOR)
+        self.app = app_instance
+        self.back_callback = back_callback
+
+        # StringVars
+        self.pdf_path = customtkinter.StringVar()
+        self.empresa = customtkinter.StringVar(value="TEMPOACTIVA")
+
+        # Logic Processors
+        self.pdf_processor = PdfProcessor()
+        self.doc_generator = DocumentGenerator()
+        self.excel_handler = ExcelHandler()
+        self.extracted_data = {}
+
+        self._create_widgets()
+
+    def _create_widgets(self):
+        header_frame = customtkinter.CTkFrame(self, fg_color="transparent")
+        header_frame.pack(fill="x", padx=10, pady=(5, 10))
+        back_button = customtkinter.CTkButton(header_frame, text="< Volver", command=self.back_callback, width=100)
+        back_button.pack(side="left")
+
+        main_container = customtkinter.CTkFrame(self, fg_color="transparent")
+        main_container.pack(fill="both", expand=True, padx=10, pady=0)
+        main_container.grid_columnconfigure(0, weight=1)
+        main_container.grid_rowconfigure(1, weight=1)
+
+        settings_frame = customtkinter.CTkFrame(main_container)
+        settings_frame.grid(row=0, column=0, sticky="ew", padx=5, pady=5)
+        settings_frame.grid_columnconfigure(1, weight=1)
+
+        pdf_label = customtkinter.CTkLabel(settings_frame, text="Certificado Médico (PDF):")
+        pdf_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+        pdf_entry = customtkinter.CTkEntry(settings_frame, textvariable=self.pdf_path, state="disabled")
+        pdf_entry.grid(row=0, column=1, padx=5, pady=10, sticky="ew")
+        pdf_button = customtkinter.CTkButton(settings_frame, text="Buscar...", command=self._browse_pdf)
+        pdf_button.grid(row=0, column=2, padx=10, pady=10)
+
+        empresa_label = customtkinter.CTkLabel(settings_frame, text="Empresa:")
+        empresa_label.grid(row=1, column=0, padx=10, pady=10, sticky="w")
+        empresa_combo = customtkinter.CTkComboBox(settings_frame, variable=self.empresa, values=["TEMPOACTIVA", "TEMPOSUM", "ASEPLUS", "ASEL"], state="readonly")
+        empresa_combo.grid(row=1, column=1, padx=5, pady=10, sticky="w")
+
+        results_container = customtkinter.CTkFrame(main_container, fg_color="transparent")
+        results_container.grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
+        results_container.grid_rowconfigure(0, weight=1)
+        results_container.grid_columnconfigure(0, weight=1)
+        results_container.grid_columnconfigure(1, weight=1)
+
+        self.data_display_frame = customtkinter.CTkScrollableFrame(results_container, label_text="Datos Extraídos")
+        self.data_display_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+        
+        self.log_textbox = customtkinter.CTkTextbox(results_container, wrap="word", state="disabled")
+        self.log_textbox.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
+
+        action_bar = customtkinter.CTkFrame(main_container)
+        action_bar.grid(row=2, column=0, sticky="ew", padx=5, pady=10)
+        
+        self.status_label = customtkinter.CTkLabel(action_bar, text="Listo.")
+        self.status_label.pack(side="left", padx=10)
+
+        self.process_button = customtkinter.CTkButton(action_bar, text="Procesar y Generar Remisión", command=self._process_pdf)
+        self.process_button.pack(side="right", padx=10)
+
+    def _browse_pdf(self):
+        file_path = filedialog.askopenfilename(title="Seleccionar Certificado Médico PDF", filetypes=[("Archivos PDF", "*.pdf")])
+        if file_path:
+            self.pdf_path.set(file_path)
+            self.log_message(f"Archivo seleccionado: {os.path.basename(file_path)}")
+
+    def _process_pdf(self):
+        if not self.pdf_path.get():
+            show_custom_messagebox(self, "Error", "Por favor, seleccione un archivo PDF para procesar.", icon_type="alerta")
+            return
+        
+        self.process_button.configure(state="disabled")
+        self.status_label.configure(text="Procesando...")
+        processing_thread = threading.Thread(target=self._process_pdf_thread, daemon=True)
+        processing_thread.start()
+
+    def _process_pdf_thread(self):
+        try:
+            pdf_path = self.pdf_path.get()
+            empresa = self.empresa.get()
+            self.log_message(f"Iniciando procesamiento para la empresa: {empresa}")
+
+            # 1. Get paths from the main app's config
+            remisiones_base_path, msg = self.app._find_path_for_submodule("Gestión de la Salud", "3.1.6 Restricciones y recomendaciones médicas")
+            if not remisiones_base_path:
+                raise ValueError(f"No se encontró la ruta para el módulo de remisiones. Verifique la configuración.")
+
+            # Construct specific paths based on the submodule folder
+            # This assumes a fixed structure inside the submodule folder
+            remisiones_eps_path = os.path.join(remisiones_base_path, "3.1.6.1. Remisiones EPS")
+            plantilla_path = os.path.join(remisiones_eps_path, "GI-OD-007 REMISION A EPS.docx")
+            control_path = os.path.join(remisiones_eps_path, "GI-FO-012 CONTROL DE REMISIONES.xlsx")
+            output_dir = remisiones_eps_path
+
+            self.log_message(f"Ruta de plantilla: {plantilla_path}")
+            self.log_message(f"Ruta de control: {control_path}")
+
+            # 2. Execute processing logic
+            self.log_message("Extrayendo datos del PDF...")
+            self.extracted_data = self.pdf_processor.extract_pdf_data(pdf_path)
+            self.after(0, self._display_data, self.extracted_data)
+
+            self.log_message("Generando documento de remisión...")
+            doc_path = self.doc_generator.generate_remision(self.extracted_data, plantilla_path, output_dir)
+            self.log_message(f"Documento generado: {os.path.basename(doc_path)}")
+
+            self.log_message("Actualizando archivo de control...")
+            self.excel_handler.update_control_file(self.extracted_data, control_path)
+            self.log_message("Archivo de control actualizado.")
+
+            self.log_message("¡Proceso completado exitosamente!", error=False)
+            show_custom_messagebox(self, "Éxito", f"Proceso completado. El documento se guardó en: {doc_path}")
+
+        except Exception as e:
+            self.log_message(f"ERROR: {str(e)}", error=True)
+            traceback.print_exc()
+            show_custom_messagebox(self, "Error", f"Ha ocurrido un error: {str(e)}", icon_type="alerta")
+        finally:
+            self.process_button.configure(state="normal")
+            self.status_label.configure(text="Listo.")
+
+    def _display_data(self, data):
+        for widget in self.data_display_frame.winfo_children():
+            widget.destroy()
+
+        row = 0
+        for key, value in data.items():
+            if key in ['archivo_origen', 'fecha_procesamiento']:
+                continue
+            
+            key_label = customtkinter.CTkLabel(self.data_display_frame, text=f"{key}:", anchor="w", font=(FONT_FAMILY, FONT_SIZE_LABEL, "bold"))
+            key_label.grid(row=row, column=0, sticky="w", padx=5, pady=2)
+
+            val_text = str(value if value is not None else "")
+            if len(val_text) > 60 or "\n" in val_text:
+                val_widget = customtkinter.CTkTextbox(self.data_display_frame, height=4, wrap="word")
+                val_widget.insert("1.0", val_text)
+                val_widget.configure(state="disabled", fg_color="transparent")
+                val_widget.grid(row=row, column=1, sticky="ew", padx=5, pady=2)
+            else:
+                val_widget = customtkinter.CTkEntry(self.data_display_frame)
+                val_widget.insert(0, val_text)
+                val_widget.configure(state="disabled", fg_color="transparent", border_width=0)
+                val_widget.grid(row=row, column=1, sticky="ew", padx=5, pady=2)
+            
+            row += 1
+        self.data_display_frame.grid_columnconfigure(1, weight=1)
+
+    def log_message(self, message, error=False):
+        self.log_textbox.configure(state="normal")
+        timestamp = datetime.now().strftime('%H:%M:%S')
+        prefix = "[ERROR]" if error else "[INFO]"
+        self.log_textbox.insert("end", f"{timestamp} {prefix} {message}\n")
+        self.log_textbox.see("end")
+        self.log_textbox.configure(state="disabled")
+
+
+
+
 class InternalPage(customtkinter.CTkFrame):
     def __init__(self, master, module_name, app_instance):
         super().__init__(master, fg_color=MAIN_CONTENT_BG_COLOR, corner_radius=0)
         self.module_name = module_name
         self.app = app_instance
         self.current_company = app_instance.current_company
-        self.company_path_map = app_instance.company_path_maps.get(self.current_company, {})
         self.active_submodule_name = None
-        self.submodule_buttons = {}
-        self.is_menu_open = False
 
-        self.grid_rowconfigure(2, weight=1) # Fila para el contenido principal
+        self.grid_rowconfigure(1, weight=1) # Fila para el contenido principal
         self.grid_columnconfigure(0, weight=1)
 
         self._create_widgets()
@@ -466,71 +775,43 @@ class InternalPage(customtkinter.CTkFrame):
         self.selector_frame.grid(row=0, column=0, padx=20, pady=(10, 5), sticky="ew")
         self.selector_frame.grid_columnconfigure(0, weight=1)
 
-        self.active_submodule_label = customtkinter.CTkLabel(self.selector_frame, text="Seleccione un submódulo...", font=(FONT_FAMILY, FONT_SIZE_SUBTITLE, "bold"), fg_color="#F0F0F0", text_color=TEXT_COLOR, corner_radius=6, height=40)
-        self.active_submodule_label.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-
-        self.toggle_button = customtkinter.CTkButton(self.selector_frame, text="Ver Opciones ▼", command=self._toggle_submodule_menu, width=150)
-        self.toggle_button.grid(row=0, column=1, sticky="e")
-
-        # --- Panel desplegable para los botones de submódulos ---
-        self.submodule_panel = customtkinter.CTkScrollableFrame(self, fg_color="#F8F9FA", corner_radius=8, border_width=1, border_color="#DEE2E6")
-        # Se añadirá a la parrilla solo cuando se despliegue el menú
+        submodules = RESOURCES_SUBMODULES.get(self.module_name, [])
+        
+        self.submodule_menu = customtkinter.CTkOptionMenu(
+            self.selector_frame,
+            values=submodules,
+            command=self._on_submodule_click,
+            fg_color="white",
+            text_color=TEXT_COLOR,
+            button_color=HEADER_BG_COLOR,
+            button_hover_color=BUTTON_ACTIVE_COLOR,
+            dropdown_fg_color="white",
+            dropdown_hover_color=BUTTON_INACTIVE_COLOR,
+            dropdown_text_color=TEXT_COLOR,
+            font=(FONT_FAMILY, FONT_SIZE_BUTTON, "bold"),
+            anchor="center"
+        )
+        self.submodule_menu.grid(row=0, column=0, sticky="w")
 
         # --- Lienzo de contenido principal ---
         self.content_canvas = customtkinter.CTkFrame(self, fg_color="white", border_width=2, border_color=CANVAS_BORDER_COLOR, corner_radius=10)
-        self.content_canvas.grid(row=2, column=0, padx=20, pady=(0, 20), sticky="nsew")
+        self.content_canvas.grid(row=1, column=0, padx=20, pady=(0, 20), sticky="nsew")
         self.content_canvas.grid_rowconfigure(0, weight=1)
         self.content_canvas.grid_columnconfigure(0, weight=1)
         self.canvas_label = customtkinter.CTkLabel(self.content_canvas, text="Selecciona un submódulo para ver su contenido aquí.", font=(FONT_FAMILY, FONT_SIZE_TEXT), text_color=TEXT_COLOR, wraplength=600)
         self.canvas_label.grid(row=0, column=0, padx=20, pady=20, sticky="nsew")
 
-    def _toggle_submodule_menu(self):
-        if self.is_menu_open:
-            self.submodule_panel.grid_remove()
-            self.toggle_button.configure(text="Ver Opciones ▼")
-        else:
-            self.submodule_panel.grid(row=1, column=0, padx=20, pady=(0, 5), sticky="ew")
-            self.toggle_button.configure(text="Ocultar Opciones ▲")
-        self.is_menu_open = not self.is_menu_open
-
     def _load_submodules(self):
         submodules = RESOURCES_SUBMODULES.get(self.module_name, [])
-        for i, submodule_name in enumerate(submodules):
-            button = customtkinter.CTkButton(
-                self.submodule_panel, 
-                text=submodule_name, 
-                command=lambda name=submodule_name: self._on_submodule_click(name), 
-                fg_color="transparent", 
-                text_color=TEXT_COLOR, 
-                hover_color="#E9ECEF",
-                font=(FONT_FAMILY, FONT_SIZE_BUTTON),
-                anchor="w"
-            )
-            button.grid(row=i, column=0, padx=10, pady=5, sticky="ew")
-            self.submodule_buttons[submodule_name] = button
-        
         if submodules:
-            # Seleccionar el primer submódulo por defecto
-            self._on_submodule_click(submodules[0])
+            # Establecer el valor por defecto y cargar el primer ítem
+            default_selection = submodules[0]
+            self.submodule_menu.set(default_selection)
+            self._on_submodule_click(default_selection)
 
     def _on_submodule_click(self, submodule_name):
-        # Actualizar el botón activo anterior (si existe)
-        if self.active_submodule_name and self.active_submodule_name in self.submodule_buttons:
-            self.submodule_buttons[self.active_submodule_name].configure(fg_color="transparent", text_color=TEXT_COLOR)
-
-        # Establecer el nuevo submódulo activo
         self.active_submodule_name = submodule_name
-        self.active_submodule_label.configure(text=submodule_name)
-        
-        # Resaltar el nuevo botón activo
-        active_button = self.submodule_buttons.get(submodule_name)
-        if active_button:
-            active_button.configure(fg_color=BUTTON_ACTIVE_COLOR, text_color=BUTTON_TEXT_COLOR)
-
-        # Mostrar el contenido y cerrar el menú
         self._show_submodule_content(submodule_name)
-        if self.is_menu_open:
-            self._toggle_submodule_menu()
 
     def _show_submodule_content(self, submodule_name):
         for widget in self.content_canvas.winfo_children():
@@ -543,8 +824,14 @@ class InternalPage(customtkinter.CTkFrame):
             responsable_page = ResponsableSgPage(self.content_canvas, self.app)
             responsable_page.grid(row=0, column=0, sticky="nsew")
         elif submodule_name == "1.1.2 Roles y Responsabilidades":            
-            roles_page = RolesResponsabilidadesPage(self.content_canvas, self.app) # Corregido: 'roles_page' (minúscula)
-            roles_page.grid(row=0, column=0, sticky="nsew") # Corregido: coincide con la variable creada
+            roles_page = RolesResponsabilidadesPage(self.content_canvas, self.app)
+            roles_page.grid(row=0, column=0, sticky="nsew")
+        elif submodule_name == "1.1.3 Asignación de Recursos":
+            recursos_page = AsignacionRecursosPage(self.content_canvas, self.app)
+            recursos_page.grid(row=0, column=0, sticky="nsew")
+        elif submodule_name == "3.1.6 Restricciones y recomendaciones médicas":
+            restricciones_page = RestriccionesMedicasPage(self.content_canvas, self.app)
+            restricciones_page.grid(row=0, column=0, sticky="nsew")
         elif submodule_name == "3.2.2 Investigación de Accidentes, indicentes y Enfermedades":
             investigacion_page = InvestigacionAccidentesPage(self.content_canvas, self.app)
             investigacion_page.grid(row=0, column=0, sticky="nsew")
@@ -552,7 +839,6 @@ class InternalPage(customtkinter.CTkFrame):
             ver_furat_page = VerFuratPage(self.content_canvas, self.app, lambda: self._show_submodule_content(None))
             ver_furat_page.grid(row=0, column=0, sticky="nsew")
         else:
-            # Manejo genérico para otros submódulos (busca ruta, muestra mensaje)
             path, message = self.app._find_path_for_submodule(self.module_name, submodule_name)
 
             if path:
@@ -567,20 +853,28 @@ class InternalPage(customtkinter.CTkFrame):
             content_label = customtkinter.CTkLabel(self.content_canvas, text=content_text, font=(FONT_FAMILY, FONT_SIZE_TEXT), text_color=TEXT_COLOR, justify="left")
             content_label.grid(row=0, column=0, padx=30, pady=30, sticky="nsew")
 
+
+
 class ResponsableSgPage(customtkinter.CTkFrame):
     def __init__(self, master, app_instance):
         super().__init__(master, fg_color=MAIN_CONTENT_BG_COLOR, corner_radius=0)
         self.app = app_instance
         self.doc_path = None
         self.temp_pdf_path = None
-        self.current_doc_type = None  # "designacion" or "licencia"
+        self.current_doc_type = None
 
         self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
         self._create_widgets()
-        self._load_document("designacion")  # Load designation by default
+        self._load_document("designacion_sst")  # Load the first document by default
         self.bind("<Destroy>", self._on_destroy)
+
+    def _load_designacion_document(self, selection):
+        if selection == "Designación Sg-SST":
+            self._load_document("designacion_sst")
+        elif selection == "Designación SG-PESV":
+            self._load_document("designacion_pesv")
 
     def _create_widgets(self):
         # --- Top Frame for document selection and action buttons ---
@@ -588,8 +882,10 @@ class ResponsableSgPage(customtkinter.CTkFrame):
         top_frame.grid(row=0, column=0, padx=20, pady=10, sticky="ew")
 
         # Document selection buttons
-        self.designacion_button = customtkinter.CTkButton(top_frame, text="Ver Designación", command=lambda: self._load_document("designacion"))
-        self.designacion_button.pack(side="left", padx=(0, 10))
+        self.designacion_menu = customtkinter.CTkOptionMenu(top_frame, 
+                                                            values=["Designación Sg-SST", "Designación SG-PESV"], 
+                                                            command=self._load_designacion_document)
+        self.designacion_menu.pack(side="left", padx=(0, 10))
 
         self.licencia_button = customtkinter.CTkButton(top_frame, text="Ver Licencia", command=lambda: self._load_document("licencia"))
         self.licencia_button.pack(side="left", padx=(0, 10))
@@ -620,22 +916,30 @@ class ResponsableSgPage(customtkinter.CTkFrame):
             return
 
         self.doc_path = None
-        if doc_type == "designacion":
-            # Búsqueda flexible para la carpeta de designación
+        if doc_type == "designacion_sst" or doc_type == "designacion_pesv":
             designacion_folder_path = None
             if base_path and os.path.isdir(base_path):
                 for item in os.listdir(base_path):
-                    if item.startswith("2. Designación del Responsable SG") and os.path.isdir(os.path.join(base_path, item)):
+                    if item.lower().startswith("2. des") and "responsable" in item.lower() and os.path.isdir(os.path.join(base_path, item)):
                         designacion_folder_path = os.path.join(base_path, item)
                         break
             
             if designacion_folder_path:
-                for file in os.listdir(designacion_folder_path):
-                    if file.lower().endswith((".docx", ".doc")):
-                        self.doc_path = os.path.join(designacion_folder_path, file)
-                        break
+                if doc_type == "designacion_sst":
+                    for file in os.listdir(designacion_folder_path):
+                        # Look for the base designation file, making sure it's not the PESV one.
+                        # Based on debug log, searching for "carta de desigancion".
+                        if "carta de desigancion" in file.lower() and "pesv" not in file.lower() and file.lower().endswith((".docx", ".doc")):
+                            self.doc_path = os.path.join(designacion_folder_path, file)
+                            break
+                elif doc_type == "designacion_pesv":
+                    for file in os.listdir(designacion_folder_path):
+                        # Look for the PESV designation file.
+                        if "carta de desigancion pesv" in file.lower() and file.lower().endswith((".docx", ".doc")):
+                            self.doc_path = os.path.join(designacion_folder_path, file)
+                            break
+
         elif doc_type == "licencia":
-            # Búsqueda flexible para la carpeta de licencia
             licencia_folder_path = None
             if base_path and os.path.isdir(base_path):
                 for item in os.listdir(base_path):
@@ -662,17 +966,38 @@ class ResponsableSgPage(customtkinter.CTkFrame):
             self._display_pdf(self.doc_path)
 
     def _convert_and_display_docx(self):
+        # Primero, verificar la extensión del archivo.
+        if self.doc_path.lower().endswith(".doc"):
+            error_message = (
+                f"Formato de archivo no compatible.\n\n"
+                f"El archivo:\n{os.path.basename(self.doc_path)}\n"
+                f"es un archivo .doc antiguo.\n\n"
+                f"Por favor, ábralo en Microsoft Word y guárdelo como un archivo .docx para poder visualizarlo aquí."
+            )
+            self.pdf_label.configure(text=error_message)
+            self.edit_button.configure(state="normal") # Permitir que lo abran en Word para arreglarlo
+            return
+
         try:
             from docx2pdf import convert
-            # Create a temporary directory if it doesn't exist
             temp_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp")
             os.makedirs(temp_dir, exist_ok=True)
-            self.temp_pdf_path = os.path.join(temp_dir, f"{os.path.splitext(os.path.basename(self.doc_path))[0]}.pdf")
+            
+            base_name = os.path.basename(self.doc_path)
+            sanitized_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', os.path.splitext(base_name)[0])
+            self.temp_pdf_path = os.path.join(temp_dir, f"{sanitized_name}.pdf")
             
             convert(self.doc_path, self.temp_pdf_path)
             self._display_pdf(self.temp_pdf_path)
         except Exception as e:
-            self.pdf_label.configure(text=f"Error al convertir el documento a PDF: {e}")
+            # Mantener un error detallado para fallos inesperados con .docx
+            error_message = (
+                f"Error al convertir el documento .docx a PDF.\n\n"
+                f"Archivo: {self.doc_path}\n\n"
+                f"Detalles del error:\n{traceback.format_exc()}"
+            )
+            self.pdf_label.configure(text=error_message)
+            print(error_message)
 
     def _display_pdf(self, pdf_path):
         try:
@@ -702,6 +1027,8 @@ class ResponsableSgPage(customtkinter.CTkFrame):
 
     def _on_destroy(self, event=None):
         self._cleanup_temp_file()
+
+
 
 class RolesResponsabilidadesPage(customtkinter.CTkFrame):
     def __init__(self, master, app_instance):
