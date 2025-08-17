@@ -11,10 +11,294 @@ import pdfplumber
 import pandas as pd
 from docxtpl import DocxTemplate
 import warnings
+import smtplib
+import webbrowser
+import pyperclip
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.mime.base import MIMEBase
+from email import encoders
+from email.header import Header
+from email.utils import formataddr
+from urllib.parse import quote
 
 warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
 
+# Configurar el logger para que no muestre mensajes en la terminal
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.WARNING)  # Solo mostrar advertencias y errores
+
+# Si ya hay handlers, limpiarlos
+if logger.hasHandlers():
+    logger.handlers.clear()
+
+# Crear un handler que descarte los mensajes
+class NullHandler(logging.Handler):
+    def emit(self, record):
+        pass
+
+logger.addHandler(NullHandler())
+
+class Config:
+    # Columnas para el archivo de control
+    COLUMNAS_CONTROL = [
+        "Item", "Nombre Completo", "No. Identificación", "Fecha Nac", "Edad", "Sexo",
+        "Afiliación", "Estado civil", "Evaluación Ocupacional", "Fecha de Atención",
+        "Cargo", "Exámenes realizados", "Recomendaciones Laborales", "Incluir SVE",
+        "Restricciones Laborales", "Concepto medico laboral", "Concepto Medico",
+        "Concepto Manipulación Alimento", "Concepto Altura",
+        "Concepto de trabajo en espacios confinados", "Motivo de Restricción"
+    ]
+    
+    # Plantillas de email por tipo de empresa
+    PLANTILLAS = {
+        "TEMPOACTIVA": {
+            "asunto": "Seguimiento a Recomendaciones Médicas Laborales",
+            "cuerpo": """Estimado/a {nombre},
+Conforme al resultado del examen médico ocupacional realizado el día {fecha}, te compartimos la carta de remisiones médicas, en la cual se detallan recomendaciones específicas relacionadas con tu estado de salud y tu actividad laboral.
+
+📎 Adjunto encontrarás el documento oficial con las recomendaciones.
+
+Te solicitamos por favor:
+
+✅ Leer atentamente las recomendaciones.  
+✅ Confirmar la recepción de este mensaje y del documento.  
+✅ Informarnos si ya estás realizando los controles médicos indicados (si aplica).  
+
+Estas recomendaciones serán tenidas en cuenta por el área de Seguridad y Salud en el Trabajo para realizar el seguimiento correspondiente y tomar las acciones necesarias en el marco del Sistema de Gestión SST, tal como lo establece la Resolución 0312 de 2019 y el Decreto 1072 de 2015.
+
+Tu salud es una prioridad para nosotros, y el cumplimiento de estas recomendaciones ayuda a prevenir posibles afectaciones laborales.
+
+Si tienes alguna duda, estamos atentos para aclararla.
+
+Saludos cordiales,
+Atentamente,
+Equipo {empresa}
+Correo: {remitente}"""
+        },
+        "TEMPOSUM": {
+            "asunto": "Seguimiento a Recomendaciones Médicas Laborales",
+            "cuerpo": """Estimado/a {nombre},
+Conforme al resultado del examen médico ocupacional realizado el día {fecha}, te compartimos la carta de remisiones médicas, en la cual se detallan recomendaciones específicas relacionadas con tu estado de salud y tu actividad laboral.
+
+📎 Adjunto encontrarás el documento oficial con las recomendaciones.
+
+Te solicitamos por favor:
+
+✅ Leer atentamente las recomendaciones.  
+✅ Confirmar la recepción de este mensaje y del documento.  
+✅ Informarnos si ya estás realizando los controles médicos indicados (si aplica).  
+
+Estas recomendaciones serán tenidas en cuenta por el área de Seguridad y Salud en el Trabajo para realizar el seguimiento correspondiente y tomar las acciones necesarias en el marco del Sistema de Gestión SST, tal como lo establece la Resolución 0312 de 2019 y el Decreto 1072 de 2015.
+
+Tu salud es una prioridad para nosotros, y el cumplimiento de estas recomendaciones ayuda a prevenir posibles afectaciones laborales.
+
+Si tienes alguna duda, estamos atentos para aclararla.
+
+Saludos cordiales,
+Atentamente,
+Equipo {empresa}
+Correo: {remitente}"""
+        },
+        "ASEPLUS": {
+            "asunto": "Seguimiento a Recomendaciones Médicas Laborales",
+            "cuerpo": """Estimado/a {nombre},
+Conforme al resultado del examen médico ocupacional realizado el día {fecha}, te compartimos la carta de remisiones médicas, en la cual se detallan recomendaciones específicas relacionadas con tu estado de salud y tu actividad laboral.
+
+📎 Adjunto encontrarás el documento oficial con las recomendaciones.
+
+Te solicitamos por favor:
+
+✅ Leer atentamente las recomendaciones.  
+✅ Confirmar la recepción de este mensaje y del documento.  
+✅ Informarnos si ya estás realizando los controles médicos indicados (si aplica).  
+
+Estas recomendaciones serán tenidas en cuenta por el área de Seguridad y Salud en el Trabajo para realizar el seguimiento correspondiente y tomar las acciones necesarias en el marco del Sistema de Gestión SST, tal como lo establece la Resolución 0312 de 2019 y el Decreto 1072 de 2015.
+
+Tu salud es una prioridad para nosotros, y el cumplimiento de estas recomendaciones ayuda a prevenir posibles afectaciones laborales.
+
+Si tienes alguna duda, estamos atentos para aclararla.
+
+Saludos cordiales,
+Atentamente,
+Equipo {empresa}
+Correo: {remitente}"""
+        },
+        "ASEL": {
+            "asunto": "Seguimiento a Recomendaciones Médicas Laborales",
+            "cuerpo": """Estimado/a {nombre},
+Conforme al resultado del examen médico ocupacional realizado el día {fecha}, te compartimos la carta de remisiones médicas, en la cual se detallan recomendaciones específicas relacionadas con tu estado de salud y tu actividad laboral.
+
+📎 Adjunto encontrarás el documento oficial con las recomendaciones.
+
+Te solicitamos por favor:
+
+✅ Leer atentamente las recomendaciones.  
+✅ Confirmar la recepción de este mensaje y del documento.  
+✅ Informarnos si ya estás realizando los controles médicos indicados (si aplica).  
+
+Estas recomendaciones serán tenidas en cuenta por el área de Seguridad y Salud en el Trabajo para realizar el seguimiento correspondiente y tomar las acciones necesarias en el marco del Sistema de Gestión SST, tal como lo establece la Resolución 0312 de 2019 y el Decreto 1072 de 2015.
+
+Tu salud es una prioridad para nosotros, y el cumplimiento de estas recomendaciones ayuda a prevenir posibles afectaciones laborales.
+
+Si tienes alguna duda, estamos atentos para aclararla.
+
+Atentamente,
+Equipo ASEL
+Correo: {remitente}"""
+        },
+        "DEFAULT": {
+            "asunto": "Documento de Remisión EPS",
+            "cuerpo": """Estimado/a {nombre},
+Adjunto encontrarás tu documento de remisión EPS.
+Atentamente,
+Equipo {empresa}
+Correo: {remitente}"""
+        }
+    }
+
+    # Rutas a las bases de datos de personal
+    BASES_DATOS = {
+        "TEMPOACTIVA": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\Base de Datos Personal Temporales.xlsx",
+        "TEMPOSUM": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\Base de Datos Personal Temporales.xlsx",
+        "ASEPLUS": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\Base de Datos Personal Temporales.xlsx",
+        "ASEL": "G:/Mi unidad/2. Trabajo/1. SG-SST/19. Asel S.A.S/Formato - Base de datos personal ASEL.xlsx"
+    }
+
+    # Credenciales de correo por empresa
+    CREDENCIALES = {
+        "TEMPOACTIVA": {"email": "tempoactivaestsas@gmail.com", "password": "pxfu wxit wpjf svxd"},
+        "TEMPOSUM": {"email": "temposumestsas@gmail.com", "password": "bcfw rzxh ksob ddns"},
+        "ASEPLUS": {"email": "asepluscaribesas@gmail.com", "password": "yudh myrl zjpk eoej"},
+        "ASEL": {"email": "asel.contratacion@gmail.com", "password": "kdyh degt juwf tuqd"}
+    }
+
+class WhatsAppSender:
+    def send_message(self, phone_number, message, file_path=None):
+        try:
+            # Copiar el mensaje al portapapeles
+            pyperclip.copy(message)
+            logger.info("Mensaje copiado al portapapeles.")
+
+            # Codificar el mensaje para URL
+            encoded_message = quote(message)
+            url = f"https://api.whatsapp.com/send?phone={phone_number}&text={encoded_message}"
+            
+            webbrowser.open(url)
+
+            # Abrir el archivo en el navegador para facilitar el adjunto
+            if file_path and Path(file_path).exists():
+                os.startfile(file_path)
+
+                # Abrir carpeta contenedora del archivo automáticamente
+                folder_path = os.path.dirname(file_path)
+                os.startfile(folder_path)  # Windows
+
+            logger.info(f"Mensaje de WhatsApp enviado a y carpeta de archivo abierto para {phone_number}")
+        except Exception as e:
+            logger.error(f"Error al enviar WhatsApp: {str(e)}")
+            raise
+
+class EmailSender:
+    def __init__(self, empresa):
+        self.empresa = empresa.upper()
+        self.credenciales = Config.CREDENCIALES.get(self.empresa)
+        self.plantilla = Config.PLANTILLAS.get(self.empresa, Config.PLANTILLAS["DEFAULT"])
+        self.base_datos = Config.BASES_DATOS.get(self.empresa)
+        
+        if not self.credenciales:
+            raise ValueError(f"No hay credenciales configuradas para {self.empresa}")
+        
+        self.logger = logging.getLogger("EmailSender")
+
+    def obtener_contacto(self, cedula):
+        try:
+            if not self.base_datos or not Path(self.base_datos).exists():
+                self.logger.warning(f"Base de datos no encontrada: {self.base_datos}")
+                return None, None
+                
+            df = pd.read_excel(
+                self.base_datos,
+                sheet_name="FORMATO" if self.empresa == "ASEL" else "COMPLETO",
+                dtype=str
+            )
+            
+            # Buscar columnas relevantes
+            col_cedula = next((col for col in df.columns if 'CEDULA' in col.upper() or 'IDENTIFICACIÓN' in col.upper()), None)
+            col_celular = next((col for col in df.columns if 'CELULAR' in col.upper() or 'TELÉFONO' in col.upper()), None)
+            col_email = next((col for col in df.columns if 'CORREO' in col.upper() or 'EMAIL' in col.upper()), None)
+            
+            if not col_cedula or not col_celular:
+                self.logger.error("Columnas críticas no encontradas en la base de datos")
+                return None, None
+                
+            # Buscar el registro
+            registro = df[df[col_cedula].astype(str).str.strip() == str(cedula).strip()]
+            
+            if not registro.empty:
+                telefono = registro.iloc[0][col_celular]
+                email = registro.iloc[0][col_email] if col_email else None
+                return telefono, email
+                
+            return None, None
+        except Exception as e:
+            self.logger.error(f"Error al obtener contacto: {str(e)}")
+            return None, None
+
+    def enviar_correo(self, destinatario, nombre, fecha_atencion, archivo_adjunto):
+        try:
+            # Validación básica de parámetros
+            if not all([destinatario, nombre, fecha_atencion, archivo_adjunto]):
+                raise ValueError("Faltan parámetros requeridos para enviar el correo")
+                
+            if not Path(archivo_adjunto).exists():
+                raise FileNotFoundError(f"Archivo adjunto no encontrado: {archivo_adjunto}")
+
+            # Construir mensaje personalizado
+            asunto = self.plantilla["asunto"]
+            cuerpo = self.plantilla["cuerpo"].format(
+                nombre=nombre,
+                fecha=fecha_atencion,
+                empresa=self.empresa,
+                remitente=self.credenciales["email"]
+            )
+
+            # Configurar mensaje MIME
+            msg = MIMEMultipart()
+            # Encode both the empresa name and email address to handle non-ASCII characters
+            encoded_empresa = Header(self.empresa, 'utf-8').encode()
+            email_address = self.credenciales["email"].encode('ascii', errors='ignore').decode('ascii')
+            msg['From'] = formataddr((encoded_empresa, email_address))
+            msg['To'] = destinatario
+            msg['Subject'] = Header(asunto, 'utf-8').encode()
+            msg.attach(MIMEText(cuerpo, 'plain', 'utf-8'))
+
+            # Adjuntar documento
+            with open(archivo_adjunto, "rb") as adjunto:
+                parte = MIMEBase('application', 'octet-stream')
+                parte.set_payload(adjunto.read())
+                encoders.encode_base64(parte)
+                nombre_archivo = os.path.basename(archivo_adjunto)
+                parte.add_header(
+                    'Content-Disposition',
+                    f'attachment; filename= {nombre_archivo}'
+                )
+                msg.attach(parte)
+
+            # Enviar correo
+            servidor = smtplib.SMTP('smtp.gmail.com', 587)
+            servidor.starttls()
+            servidor.login(self.credenciales["email"], self.credenciales["password"])
+            texto = msg.as_string()
+            servidor.sendmail(self.credenciales["email"], destinatario, texto)
+            servidor.quit()
+
+            self.logger.info(f"Correo enviado exitosamente a {destinatario}")
+            return True
+
+        except Exception as e:
+            self.logger.error(f"Error al enviar correo: {str(e)}")
+            return False
 
 class PdfProcessor:
     def extract_pdf_data(self, pdf_path):
@@ -179,7 +463,6 @@ class PdfProcessor:
         if not value:
             return ""
         return value.strip().upper()
-
 
 class ExcelHandler:
     def update_control_file(self, data, control_path):

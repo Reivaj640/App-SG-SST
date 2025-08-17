@@ -1,6 +1,6 @@
-"--------------------------------------------------------------------"
+"""--------------------------------------------------------------------"""
     #Esta es la Versión 0.1 del código de la aplicación SG-SST. 
-"--------------------------------------------------------------------"
+"""--------------------------------------------------------------------"""
 
 
 import customtkinter
@@ -12,7 +12,7 @@ import threading
 import json
 from pathlib import Path
 from Mapeo import DocumentMapper
-from remision_utils import PdfProcessor, DocumentGenerator, ExcelHandler
+from remision_utils import PdfProcessor as RemisionPdfProcessor, DocumentGenerator as RemisionDocumentGenerator, ExcelHandler as RemisionExcelHandler, WhatsAppSender, EmailSender
 import re
 import logging
 import traceback
@@ -29,6 +29,7 @@ import fitz
 import time
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
+import pandas as pd
 
 
 # --- Constantes ---
@@ -107,6 +108,7 @@ RESOURCES_SUBMODULES = {
         "3.1.4 Evaluaciones médicas",
         "3.1.5 Custodia medica ocupacional",
         "3.1.6 Restricciones y recomendaciones médicas",
+        "3.1.6.1 Control de Remisiones",
         "3.1.7 Estilos de vida Saludables",
         "3.1.8 Servicios de Higiene",
         "3.1.9 Manejo de Residuos",
@@ -172,19 +174,19 @@ class DirectoryWatcher:
 
     def start(self):
         if not os.path.isdir(self.path_to_watch):
-            print(f"[Watcher] Error: La ruta no es un directorio válido: {self.path_to_watch}")
+            # print(f"[Watcher] Error: La ruta no es un directorio válido: {self.path_to_watch}")
             return
         
         self.observer.schedule(self.handler, self.path_to_watch, recursive=True)
         self.thread = threading.Thread(target=self.observer.start, daemon=True)
         self.thread.start()
-        print(f"[Watcher] Vigilante iniciado en: {self.path_to_watch}")
+        # print(f"[Watcher] Vigilante iniciado en: {self.path_to_watch}")
 
     def stop(self):
         if self.observer.is_alive():
             self.observer.stop()
             self.observer.join() # Espera a que el hilo del observador termine
-            print(f"[Watcher] Vigilante detenido para: {self.path_to_watch}")
+            # print(f"[Watcher] Vigilante detenido para: {self.path_to_watch}")
 
 
 # --- Componentes de UI Compartidos ---
@@ -601,10 +603,14 @@ class EnviarRemisionFrame(customtkinter.CTkFrame):
         self.empresa = customtkinter.StringVar(value="TEMPOACTIVA")
 
         # Logic Processors
-        self.pdf_processor = PdfProcessor()
-        self.doc_generator = DocumentGenerator()
-        self.excel_handler = ExcelHandler()
+        self.pdf_processor = RemisionPdfProcessor()
+        self.doc_generator = RemisionDocumentGenerator()
+        self.excel_handler = RemisionExcelHandler()
         self.extracted_data = {}
+        
+        # Senders
+        self.whatsapp_sender = WhatsAppSender()
+        self.email_sender = None
 
         self._create_widgets()
 
@@ -617,7 +623,7 @@ class EnviarRemisionFrame(customtkinter.CTkFrame):
         main_container = customtkinter.CTkFrame(self, fg_color="transparent")
         main_container.pack(fill="both", expand=True, padx=10, pady=0)
         main_container.grid_columnconfigure(0, weight=1)
-        main_container.grid_rowconfigure(1, weight=1)
+        main_container.grid_rowconfigure(2, weight=1)  # Cambiado de 1 a 2 para acomodar la nueva sección
 
         settings_frame = customtkinter.CTkFrame(main_container)
         settings_frame.grid(row=0, column=0, sticky="ew", padx=5, pady=5)
@@ -635,20 +641,49 @@ class EnviarRemisionFrame(customtkinter.CTkFrame):
         empresa_combo = customtkinter.CTkComboBox(settings_frame, variable=self.empresa, values=["TEMPOACTIVA", "TEMPOSUM", "ASEPLUS", "ASEL"], state="readonly")
         empresa_combo.grid(row=1, column=1, padx=5, pady=10, sticky="w")
 
+        # Frame para datos extraídos y log
         results_container = customtkinter.CTkFrame(main_container, fg_color="transparent")
         results_container.grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
         results_container.grid_rowconfigure(0, weight=1)
         results_container.grid_columnconfigure(0, weight=1)
         results_container.grid_columnconfigure(1, weight=1)
 
-        self.data_display_frame = customtkinter.CTkScrollableFrame(results_container, label_text="Datos Extraídos")
+        self.data_display_frame = customtkinter.CTkScrollableFrame(results_container, label_text="Datos Extraídos", height=300)
         self.data_display_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
         
-        self.log_textbox = customtkinter.CTkTextbox(results_container, wrap="word", state="disabled")
+        self.log_textbox = customtkinter.CTkTextbox(results_container, wrap="word", state="disabled", height=300)
         self.log_textbox.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
 
+        # Nueva sección para mostrar el archivo generado y botones de notificación
+        self.output_frame = customtkinter.CTkFrame(main_container, fg_color="transparent")
+        self.output_frame.grid(row=2, column=0, sticky="ew", padx=5, pady=(5, 0))
+        self.output_frame.grid_columnconfigure(1, weight=1)
+        self.output_frame.grid_remove()  # Ocultar inicialmente
+
+        output_label = customtkinter.CTkLabel(self.output_frame, text="Documento Generado:", font=(FONT_FAMILY, FONT_SIZE_LABEL, "bold"))
+        output_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+
+        self.output_path_var = customtkinter.StringVar()
+        self.output_entry = customtkinter.CTkEntry(self.output_frame, textvariable=self.output_path_var, state="disabled")
+        self.output_entry.grid(row=0, column=1, padx=5, pady=10, sticky="ew")
+
+        self.open_button = customtkinter.CTkButton(self.output_frame, text="Abrir", command=self._open_document, state="disabled")
+        self.open_button.grid(row=0, column=2, padx=5, pady=10)
+
+        # Botones para enviar notificaciones (inicialmente deshabilitados)
+        self.notification_frame = customtkinter.CTkFrame(main_container, fg_color="transparent")
+        self.notification_frame.grid(row=3, column=0, sticky="ew", padx=5, pady=5)
+        self.notification_frame.grid_columnconfigure((0, 1), weight=1)
+        self.notification_frame.grid_remove()  # Ocultar inicialmente
+
+        self.email_button = customtkinter.CTkButton(self.notification_frame, text="Enviar por Email", command=self._send_email, state="disabled")
+        self.email_button.grid(row=0, column=0, padx=5, pady=10, sticky="ew")
+
+        self.whatsapp_button = customtkinter.CTkButton(self.notification_frame, text="Enviar por WhatsApp", command=self._send_whatsapp, state="disabled")
+        self.whatsapp_button.grid(row=0, column=1, padx=5, pady=10, sticky="ew")
+
         action_bar = customtkinter.CTkFrame(main_container)
-        action_bar.grid(row=2, column=0, sticky="ew", padx=5, pady=10)
+        action_bar.grid(row=4, column=0, sticky="ew", padx=5, pady=10)
         
         self.status_label = customtkinter.CTkLabel(action_bar, text="Listo.")
         self.status_label.pack(side="left", padx=10)
@@ -696,11 +731,20 @@ class EnviarRemisionFrame(customtkinter.CTkFrame):
             # 2. Execute processing logic
             self.log_message("Extrayendo datos del PDF...")
             self.extracted_data = self.pdf_processor.extract_pdf_data(pdf_path)
+            
+            # Agregar mensaje de depuración detallado
+            self.log_message(f"Datos extraídos completos: {self.extracted_data}")
+            self.log_message(f"Número de campos extraídos: {len(self.extracted_data)}")
+            
+            # Mostrar los datos en la interfaz
             self.after(0, self._display_data, self.extracted_data)
 
             self.log_message("Generando documento de remisión...")
             doc_path = self.doc_generator.generate_remision(self.extracted_data, plantilla_path, output_dir)
             self.log_message(f"Documento generado: {os.path.basename(doc_path)}")
+
+            # Actualizar la interfaz con el archivo generado
+            self.after(0, self._update_output_section, doc_path)
 
             self.log_message("Actualizando archivo de control...")
             self.excel_handler.update_control_file(self.extracted_data, control_path)
@@ -718,31 +762,207 @@ class EnviarRemisionFrame(customtkinter.CTkFrame):
             self.status_label.configure(text="Listo.")
 
     def _display_data(self, data):
+        # Limpiar el frame de datos
         for widget in self.data_display_frame.winfo_children():
             widget.destroy()
 
+        # Verificar si hay datos para mostrar
+        if not data or not isinstance(data, dict):
+            no_data_label = customtkinter.CTkLabel(
+                self.data_display_frame, 
+                text="No se encontraron datos para mostrar.", 
+                font=(FONT_FAMILY, FONT_SIZE_TEXT),
+                text_color=TEXT_COLOR
+            )
+            no_data_label.pack(padx=20, pady=20)
+            return
+
+        # Mostrar los datos extraídos de forma simple y directa
+        # Crear un frame para contener todos los campos
+        container_frame = customtkinter.CTkFrame(self.data_display_frame, fg_color="transparent")
+        container_frame.pack(fill="both", expand=True, padx=10, pady=10)
+        
+        # Mostrar cada campo con su valor
         row = 0
         for key, value in data.items():
+            # Saltar campos técnicos
             if key in ['archivo_origen', 'fecha_procesamiento']:
                 continue
+                
+            # Crear un frame para cada campo
+            field_frame = customtkinter.CTkFrame(container_frame, fg_color="transparent")
+            field_frame.grid(row=row, column=0, sticky="ew", padx=5, pady=2)
+            field_frame.grid_columnconfigure(1, weight=1)
             
-            key_label = customtkinter.CTkLabel(self.data_display_frame, text=f"{key}:", anchor="w", font=(FONT_FAMILY, FONT_SIZE_LABEL, "bold"))
-            key_label.grid(row=row, column=0, sticky="w", padx=5, pady=2)
-
-            val_text = str(value if value is not None else "")
-            if len(val_text) > 60 or "\n" in val_text:
-                val_widget = customtkinter.CTkTextbox(self.data_display_frame, height=4, wrap="word")
-                val_widget.insert("1.0", val_text)
-                val_widget.configure(state="disabled", fg_color="transparent")
-                val_widget.grid(row=row, column=1, sticky="ew", padx=5, pady=2)
-            else:
-                val_widget = customtkinter.CTkEntry(self.data_display_frame)
-                val_widget.insert(0, val_text)
-                val_widget.configure(state="disabled", fg_color="transparent", border_width=0)
-                val_widget.grid(row=row, column=1, sticky="ew", padx=5, pady=2)
+            # Etiqueta del campo
+            key_label = customtkinter.CTkLabel(
+                field_frame,
+                text=f"{key}:",
+                font=(FONT_FAMILY, FONT_SIZE_TEXT, "bold"),
+                text_color=HEADER_BG_COLOR,
+                anchor="w"
+            )
+            key_label.grid(row=0, column=0, sticky="w", padx=(0, 10))
+            
+            # Valor del campo
+            val_text = str(value if value is not None else "N/A")
+            val_label = customtkinter.CTkLabel(
+                field_frame,
+                text=val_text,
+                font=(FONT_FAMILY, FONT_SIZE_TEXT),
+                text_color=TEXT_COLOR,
+                anchor="w",
+                wraplength=400,  # Ajustar el ancho para que el texto se envuelva
+                justify="left"
+            )
+            val_label.grid(row=0, column=1, sticky="w")
             
             row += 1
-        self.data_display_frame.grid_columnconfigure(1, weight=1)
+            
+        container_frame.grid_columnconfigure(0, weight=1)
+        
+        # Si no se mostró ningún campo, mostrar mensaje
+        if row == 0:
+            no_data_label = customtkinter.CTkLabel(
+                container_frame,
+                text="No hay datos relevantes para mostrar.",
+                font=(FONT_FAMILY, FONT_SIZE_TEXT),
+                text_color=TEXT_COLOR
+            )
+            no_data_label.pack(padx=20, pady=20)
+
+    def _update_output_section(self, doc_path):
+        """Actualizar la sección de salida con el archivo generado y habilitar botones."""
+        self.output_path_var.set(doc_path)
+        self.open_button.configure(state="normal")
+        self.email_button.configure(state="normal")
+        self.whatsapp_button.configure(state="normal")
+        
+        # Mostrar las secciones ocultas
+        self.output_frame.grid()
+        self.notification_frame.grid()
+
+    def _open_document(self):
+        """Abrir el documento generado."""
+        doc_path = self.output_path_var.get()
+        if doc_path and os.path.exists(doc_path):
+            os.startfile(doc_path)
+        else:
+            show_custom_messagebox(self, "Error", "No se pudo abrir el documento. Verifique que el archivo exista.", icon_type="alerta")
+
+    def _send_email(self):
+        """Enviar el documento por email."""
+        doc_path = self.output_path_var.get()
+        if not doc_path or not os.path.exists(doc_path):
+            show_custom_messagebox(self, "Error", "No se encontró el documento para enviar.", icon_type="alerta")
+            return
+            
+        try:
+            # Crear el sender de email para la empresa seleccionada
+            empresa = self.empresa.get()
+            self.email_sender = EmailSender(empresa)
+            
+            # Obtener datos necesarios
+            cedula = self.extracted_data.get('No. Identificación', '')
+            nombre = self.extracted_data.get('Nombre Completo', '')
+            fecha_atencion = self.extracted_data.get('Fecha de Atención', datetime.now().strftime('%d/%m/%Y'))
+            
+            if not cedula:
+                show_custom_messagebox(self, "Error", "No se encontró el número de identificación del trabajador.", icon_type="alerta")
+                return
+                
+            # Obtener contacto desde la base de datos
+            telefono, email = self.email_sender.obtener_contacto(cedula)
+            
+            if not email:
+                show_custom_messagebox(self, "Error", 
+                                      f"No se encontró el correo electrónico para la cédula {cedula}. "
+                                      "Verifique que el trabajador esté registrado en la base de datos.", 
+                                      icon_type="alerta")
+                return
+                
+            # Enviar el correo
+            success = self.email_sender.enviar_correo(email, nombre, fecha_atencion, doc_path)
+            
+            if success:
+                show_custom_messagebox(self, "Éxito", 
+                                      f"Correo enviado exitosamente a {email}", 
+                                      icon_type="ajustes")
+            else:
+                show_custom_messagebox(self, "Error", 
+                                      "No se pudo enviar el correo. Por favor, inténtelo de nuevo.", 
+                                      icon_type="alerta")
+                
+        except Exception as e:
+            show_custom_messagebox(self, "Error", 
+                                  f"Error al enviar el correo: {str(e)}", 
+                                  icon_type="alerta")
+
+    def _send_whatsapp(self):
+        """Enviar el documento por WhatsApp."""
+        doc_path = self.output_path_var.get()
+        if not doc_path or not os.path.exists(doc_path):
+            show_custom_messagebox(self, "Error", "No se encontró el documento para enviar.", icon_type="alerta")
+            return
+            
+        try:
+            # Obtener datos necesarios
+            cedula = self.extracted_data.get('No. Identificación', '')
+            nombre = self.extracted_data.get('Nombre Completo', '')
+            fecha_atencion = self.extracted_data.get('Fecha de Atención', datetime.now().strftime('%d/%m/%Y'))
+            
+            if not cedula:
+                show_custom_messagebox(self, "Error", "No se encontró el número de identificación del trabajador.", icon_type="alerta")
+                return
+                
+            # Crear el sender de email para obtener el contacto (necesitamos la base de datos)
+            empresa = self.empresa.get()
+            temp_email_sender = EmailSender(empresa)
+            telefono, email = temp_email_sender.obtener_contacto(cedula)
+            
+            if not telefono:
+                show_custom_messagebox(self, "Error", 
+                                      f"No se encontró el número de teléfono para la cédula {cedula}. "
+                                      "Verifique que el trabajador esté registrado en la base de datos.", 
+                                      icon_type="alerta")
+                return
+                
+            # Formatear el número de teléfono (quitar espacios, guiones, etc.)
+            telefono_limpio = re.sub(r'[^\d]', '', telefono)
+            
+            # Si el número no tiene código de país, agregarlo (Colombia: 57)
+            if not telefono_limpio.startswith('57'):
+                telefono_limpio = '57' + telefono_limpio
+                
+            # Crear mensaje personalizado
+            mensaje = f"""Hola {nombre},
+            
+Conforme al resultado del examen médico ocupacional realizado el día {fecha_atencion}, te compartimos la carta de remisiones médicas, en la cual se detallan recomendaciones específicas relacionadas con tu estado de salud y tu actividad laboral.
+
+📎 Adjunto encontrarás el documento oficial con las recomendaciones.
+
+Te solicitamos por favor:
+✅ Leer atentamente las recomendaciones.
+✅ Confirmar la recepción de este mensaje y del documento.
+✅ Informarnos si ya estás realizando los controles médicos indicados (si aplica).
+
+Tu salud es una prioridad para nosotros.
+
+Atentamente,
+Equipo {empresa}"""
+                
+            # Enviar el mensaje por WhatsApp
+            self.whatsapp_sender.send_message(telefono_limpio, mensaje, doc_path)
+            
+            show_custom_messagebox(self, "Éxito", 
+                                  f"Mensaje de WhatsApp preparado para enviar a {telefono_limpio}. "
+                                  "Se abrirá WhatsApp Web y se copiará el mensaje al portapapeles.", 
+                                  icon_type="ajustes")
+                
+        except Exception as e:
+            show_custom_messagebox(self, "Error", 
+                                  f"Error al preparar el mensaje de WhatsApp: {str(e)}", 
+                                  icon_type="alerta")
 
     def log_message(self, message, error=False):
         self.log_textbox.configure(state="normal")
@@ -755,6 +975,232 @@ class EnviarRemisionFrame(customtkinter.CTkFrame):
 
 
 
+class ControlRemisionesPage(customtkinter.CTkFrame):
+    def __init__(self, master, app_instance):
+        super().__init__(master, fg_color=MAIN_CONTENT_BG_COLOR, corner_radius=0)
+        self.app = app_instance
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        
+        # Crear widgets
+        self._create_widgets()
+        # Cargar datos iniciales
+        self._load_control_data()
+
+    def _create_widgets(self):
+        # Frame principal
+        main_frame = customtkinter.CTkFrame(self, fg_color="transparent")
+        main_frame.grid(row=0, column=0, sticky="nsew", padx=20, pady=20)
+        main_frame.grid_rowconfigure(1, weight=1)
+        main_frame.grid_columnconfigure(0, weight=1)
+        
+        # Título
+        title_label = customtkinter.CTkLabel(
+            main_frame, 
+            text="Control de Remisiones", 
+            font=(FONT_FAMILY, FONT_SIZE_TITLE, "bold"),
+            text_color=HEADER_BG_COLOR
+        )
+        title_label.grid(row=0, column=0, pady=(0, 20), sticky="w")
+        
+        # Frame para controles
+        controls_frame = customtkinter.CTkFrame(main_frame, fg_color="transparent")
+        controls_frame.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        controls_frame.grid_columnconfigure(1, weight=1)
+        
+        # Botón para refrescar datos
+        self.refresh_button = customtkinter.CTkButton(
+            controls_frame,
+            text="Refrescar",
+            command=self._load_control_data,
+            font=(FONT_FAMILY, FONT_SIZE_BUTTON),
+            fg_color=HEADER_BG_COLOR,
+            hover_color=BUTTON_ACTIVE_COLOR
+        )
+        self.refresh_button.grid(row=0, column=0, padx=(0, 10))
+        
+        # Etiqueta de estado
+        self.status_label = customtkinter.CTkLabel(
+            controls_frame,
+            text="Cargando datos...",
+            font=(FONT_FAMILY, FONT_SIZE_TEXT),
+            text_color=TEXT_COLOR
+        )
+        self.status_label.grid(row=0, column=1, sticky="w")
+        
+        # Frame para la tabla
+        self.table_frame = customtkinter.CTkFrame(main_frame, fg_color="white", border_width=2, border_color=CANVAS_BORDER_COLOR, corner_radius=10)
+        self.table_frame.grid(row=2, column=0, sticky="nsew", pady=(0, 20))
+        self.table_frame.grid_rowconfigure(0, weight=1)
+        self.table_frame.grid_columnconfigure(0, weight=1)
+        
+        # Canvas y Scrollbar para la tabla
+        self.canvas = customtkinter.CTkCanvas(self.table_frame, bg="white", highlightthickness=0)
+        self.scrollbar = customtkinter.CTkScrollbar(self.table_frame, orientation="vertical", command=self.canvas.yview)
+        self.scrollable_frame = customtkinter.CTkFrame(self.canvas, fg_color="white")
+        
+        self.scrollable_frame.bind(
+            "<Configure>",
+            lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        )
+        
+        self.canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw")
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        
+        # Bind mousewheel to canvas
+        self.canvas.bind("<MouseWheel>", self._on_mousewheel)
+        
+    def _on_mousewheel(self, event):
+        self.canvas.yview_scroll(int(-1*(event.delta/120)), "units")
+
+    def _load_control_data(self):
+        try:
+            self.status_label.configure(text="Cargando datos...")
+            self.refresh_button.configure(state="disabled")
+            
+            # Obtener la ruta del archivo de control
+            base_path, msg = self.app._find_path_for_submodule("Gestión de la Salud", "3.1.6 Restricciones y recomendaciones médicas")
+            if not base_path:
+                self.status_label.configure(text=f"Error: {msg}")
+                self.refresh_button.configure(state="normal")
+                return
+                
+            control_path = os.path.join(base_path, "3.1.6.1. Remisiones EPS", "GI-FO-012 CONTROL DE REMISIONES.xlsx")
+            
+            if not os.path.exists(control_path):
+                self.status_label.configure(text="Archivo de control no encontrado")
+                self.refresh_button.configure(state="normal")
+                return
+            
+            # Cargar datos del archivo Excel
+            df = pd.read_excel(control_path, engine='openpyxl', header=6, dtype=str)
+            
+            # Limpiar datos
+            df = df.dropna(how='all')
+            if df.empty:
+                self.status_label.configure(text="No hay datos en el archivo de control")
+                self.refresh_button.configure(state="normal")
+                return
+            
+            # Mostrar datos en la tabla
+            self._display_table(df)
+            self.status_label.configure(text=f"Datos cargados: {len(df)} registros")
+            
+        except Exception as e:
+            self.status_label.configure(text=f"Error al cargar datos: {str(e)}")
+            print(f"Error al cargar datos de control: {e}")
+        finally:
+            self.refresh_button.configure(state="normal")
+
+    def _display_table(self, df):
+        # Limpiar frame existente
+        for widget in self.scrollable_frame.winfo_children():
+            widget.destroy()
+            
+        if df.empty:
+            no_data_label = customtkinter.CTkLabel(
+                self.scrollable_frame,
+                text="No hay datos para mostrar",
+                font=(FONT_FAMILY, FONT_SIZE_TEXT),
+                text_color=TEXT_COLOR
+            )
+            no_data_label.pack(padx=20, pady=20)
+            return
+            
+        # Crear encabezados
+        headers = df.columns.tolist()
+        header_frame = customtkinter.CTkFrame(self.scrollable_frame, fg_color=HEADER_BG_COLOR)
+        header_frame.pack(fill="x", padx=5, pady=2)
+        header_frame.grid_columnconfigure(tuple(range(len(headers))), weight=1)
+        
+        for i, header in enumerate(headers):
+            header_label = customtkinter.CTkLabel(
+                header_frame,
+                text=header,
+                font=(FONT_FAMILY, FONT_SIZE_LABEL, "bold"),
+                text_color=BUTTON_TEXT_COLOR
+            )
+            header_label.grid(row=0, column=i, padx=5, pady=5, sticky="w")
+        
+        # Crear filas de datos
+        for index, row in df.iterrows():
+            row_frame = customtkinter.CTkFrame(self.scrollable_frame, fg_color="transparent" if index % 2 == 0 else "#f0f0f0")
+            row_frame.pack(fill="x", padx=5, pady=1)
+            row_frame.grid_columnconfigure(tuple(range(len(headers))), weight=1)
+            
+            for i, (header, value) in enumerate(row.items()):
+                cell_value = str(value) if pd.notna(value) else "N/A"
+                # Limitar el tamaño del texto para celdas muy largas
+                if len(cell_value) > 50:
+                    cell_value = cell_value[:47] + "..."
+                    
+                cell_label = customtkinter.CTkLabel(
+                    row_frame,
+                    text=cell_value,
+                    font=(FONT_FAMILY, FONT_SIZE_TEXT),
+                    text_color=TEXT_COLOR,
+                    anchor="w"
+                )
+                cell_label.grid(row=0, column=i, padx=5, pady=2, sticky="w")
+
+
+class ModuleWelcomePage(customtkinter.CTkFrame):
+    """
+    Pantalla de bienvenida para cada módulo principal.
+    """
+    def __init__(self, master, module_name, on_continue_callback):
+        super().__init__(master, fg_color=MAIN_CONTENT_BG_COLOR, corner_radius=0)
+        self.module_name = module_name
+        self.on_continue_callback = on_continue_callback
+        
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        
+        # Contenedor principal centrado
+        container = customtkinter.CTkFrame(self, fg_color="transparent")
+        container.grid(row=0, column=0, sticky="nsew")
+        container.grid_rowconfigure(1, weight=1)
+        container.grid_columnconfigure(0, weight=1)
+        
+        # Título
+        title_label = customtkinter.CTkLabel(
+            container, 
+            text=f"Bienvenido al módulo:\n{module_name}",
+            font=(FONT_FAMILY, FONT_SIZE_TITLE, "bold"),
+            text_color=HEADER_BG_COLOR,
+            justify="center"
+        )
+        title_label.grid(row=0, column=0, pady=(20, 30), sticky="n")
+        
+        # Mensaje de bienvenida
+        welcome_text = f"Has seleccionado el módulo '{module_name}'.\n\nEste módulo contiene herramientas y recursos para gestionar eficazmente los aspectos relacionados con {module_name.lower()} en tu organización.\n\nExplora las diferentes secciones utilizando el menú desplegable para acceder a funcionalidades específicas."
+        welcome_label = customtkinter.CTkLabel(
+            container,
+            text=welcome_text,
+            font=(FONT_FAMILY, FONT_SIZE_TEXT),
+            text_color=TEXT_COLOR,
+            wraplength=600,
+            justify="center"
+        )
+        welcome_label.grid(row=1, column=0, pady=(0, 30), sticky="n")
+        
+        # Botón para continuar
+        continue_button = customtkinter.CTkButton(
+            container,
+            text="Continuar al módulo",
+            command=self.on_continue_callback,
+            font=(FONT_FAMILY, FONT_SIZE_BUTTON, "bold"),
+            fg_color=HEADER_BG_COLOR,
+            hover_color=BUTTON_ACTIVE_COLOR,
+            corner_radius=10,
+            width=200,
+            height=40
+        )
+        continue_button.grid(row=2, column=0, pady=(0, 20), sticky="s")
+
 class InternalPage(customtkinter.CTkFrame):
     def __init__(self, master, module_name, app_instance):
         super().__init__(master, fg_color=MAIN_CONTENT_BG_COLOR, corner_radius=0)
@@ -762,12 +1208,14 @@ class InternalPage(customtkinter.CTkFrame):
         self.app = app_instance
         self.current_company = app_instance.current_company
         self.active_submodule_name = None
+        self.showing_welcome = True  # Nuevo atributo para controlar qué vista se muestra
 
         self.grid_rowconfigure(1, weight=1) # Fila para el contenido principal
         self.grid_columnconfigure(0, weight=1)
 
         self._create_widgets()
-        self._load_submodules()
+        # Mostrar la pantalla de bienvenida inicialmente
+        self._show_welcome_screen()
 
     def _create_widgets(self):
         # --- Contenedor para el selector de submódulo ---
@@ -798,8 +1246,34 @@ class InternalPage(customtkinter.CTkFrame):
         self.content_canvas.grid(row=1, column=0, padx=20, pady=(0, 20), sticky="nsew")
         self.content_canvas.grid_rowconfigure(0, weight=1)
         self.content_canvas.grid_columnconfigure(0, weight=1)
-        self.canvas_label = customtkinter.CTkLabel(self.content_canvas, text="Selecciona un submódulo para ver su contenido aquí.", font=(FONT_FAMILY, FONT_SIZE_TEXT), text_color=TEXT_COLOR, wraplength=600)
-        self.canvas_label.grid(row=0, column=0, padx=20, pady=20, sticky="nsew")
+        # El contenido inicial se maneja en _show_welcome_screen()
+
+    def _show_welcome_screen(self):
+        """Muestra la pantalla de bienvenida del módulo."""
+        self.showing_welcome = True
+        # Limpiar el contenido actual
+        for widget in self.content_canvas.winfo_children():
+            widget.destroy()
+        
+        # Crear y mostrar la pantalla de bienvenida
+        welcome_page = ModuleWelcomePage(self.content_canvas, self.module_name, self._continue_to_module)
+        welcome_page.grid(row=0, column=0, sticky="nsew")
+        
+        # Ocultar el selector de submódulo
+        self.selector_frame.grid_remove()
+
+    def _continue_to_module(self):
+        """Callback para cuando el usuario quiere continuar al contenido del módulo."""
+        self.showing_welcome = False
+        # Limpiar el contenido actual
+        for widget in self.content_canvas.winfo_children():
+            widget.destroy()
+        
+        # Mostrar el selector de submódulo
+        self.selector_frame.grid()
+        
+        # Cargar los submódulos y mostrar el contenido del primero
+        self._load_submodules()
 
     def _load_submodules(self):
         submodules = RESOURCES_SUBMODULES.get(self.module_name, [])
@@ -810,10 +1284,18 @@ class InternalPage(customtkinter.CTkFrame):
             self._on_submodule_click(default_selection)
 
     def _on_submodule_click(self, submodule_name):
+        # Si estamos en la pantalla de bienvenida, no hacer nada
+        if self.showing_welcome:
+            return
+            
         self.active_submodule_name = submodule_name
         self._show_submodule_content(submodule_name)
 
     def _show_submodule_content(self, submodule_name):
+        # Si estamos en la pantalla de bienvenida, no hacer nada
+        if self.showing_welcome:
+            return
+            
         for widget in self.content_canvas.winfo_children():
             widget.destroy()
 
@@ -832,6 +1314,9 @@ class InternalPage(customtkinter.CTkFrame):
         elif submodule_name == "3.1.6 Restricciones y recomendaciones médicas":
             restricciones_page = RestriccionesMedicasPage(self.content_canvas, self.app)
             restricciones_page.grid(row=0, column=0, sticky="nsew")
+        elif submodule_name == "3.1.6.1 Control de Remisiones":
+            control_page = ControlRemisionesPage(self.content_canvas, self.app)
+            control_page.grid(row=0, column=0, sticky="nsew")
         elif submodule_name == "3.2.2 Investigación de Accidentes, indicentes y Enfermedades":
             investigacion_page = InvestigacionAccidentesPage(self.content_canvas, self.app)
             investigacion_page.grid(row=0, column=0, sticky="nsew")
@@ -842,12 +1327,16 @@ class InternalPage(customtkinter.CTkFrame):
             path, message = self.app._find_path_for_submodule(self.module_name, submodule_name)
 
             if path:
-                content_text = (f"Conexión exitosa para: '{submodule_name}'\n\n" 
-                                f"{message}\n\n" 
+                content_text = (f"Conexión exitosa para: '{submodule_name}'
+\n\n" 
+                                f"{message}
+\n\n" 
                                 f"Desde aquí, puedes cargar y mostrar el contenido del archivo o listar los archivos de la carpeta.")
             else:
-                content_text = (f"Error de conexión para: '{submodule_name}'\n\n" 
-                                f"{message}\n\n" 
+                content_text = (f"Error de conexión para: '{submodule_name}'
+\n\n" 
+                                f"{message}
+\n\n" 
                                 f"Verifica que el mapeo de archivos de la empresa esté completo y que los nombres coincidan.")
 
             content_label = customtkinter.CTkLabel(self.content_canvas, text=content_text, font=(FONT_FAMILY, FONT_SIZE_TEXT), text_color=TEXT_COLOR, justify="left")
@@ -2381,6 +2870,7 @@ class PdfProcessor:
             extraction_rules = {
                 'No Identificacion': {
                     'patterns': [
+                        r'No\.?\s*Identificacion:CC\s*-\s*(\d+)',
                         r'Identificación\s*\n.*?C\.C\. \s*(\d[\d\.\s]+)',
                         r'C\.C\. \s*([\d\.\s]+)',
                         r'Identificaci[oó]n\s*[:\s]*(\d[\d\.\s]+?)\s'
@@ -2397,7 +2887,8 @@ class PdfProcessor:
                 'Fecha del Accidente': {
                     'patterns': [
                         r'Fecha\s+y\s+Hora\s+del\s+Accidente\s*(\d{2}/\d{2}/\d{4})',
-                        r'Fecha\s+del\s+Accidente\s*[:\s]*(\d{2}/\d{2}/\d{4})\b'
+                        r'Fecha\s+del\s+Accidente\s*[:\s]*(\d{2}/\d{2}/\d{4})\b',
+                        r'Fecha de atención:\s*(\d{2}/\d{2}/\d{4})'
                     ],
                     'processor': self._format_date
                 },
@@ -2548,16 +3039,16 @@ class App(customtkinter.CTk):
         try:
             with open(self.config_file, 'r') as f:
                 self.company_path_maps = json.load(f)
-            print("Configuración cargada desde", self.config_file)
+            # print("Configuración cargada desde", self.config_file)
         except (FileNotFoundError, json.JSONDecodeError):
-            print("No se encontró un archivo de configuración válido. Se creará uno nuevo.")
+            # print("No se encontró un archivo de configuración válido. Se creará uno nuevo.")
             self.company_path_maps = {}
 
     def save_configuration(self):
         # Simplemente guarda el diccionario actual que ya contiene los mapeos completos.
         with open(self.config_file, 'w') as f:
             json.dump(self.company_path_maps, f, indent=4)
-        print("Configuración guardada en", self.config_file)
+        # print("Configuración guardada en", self.config_file)
 
     def _clear_content_frame(self):
         for widget in self.content_frame.winfo_children():
@@ -2600,7 +3091,7 @@ class App(customtkinter.CTk):
             if time.time() - self.last_update_time < 2:
                 return
             
-            print(f"Detectado cambio en el directorio de {self.current_company}. Actualizando...")
+            # print(f"Detectado cambio en el directorio de {self.current_company}. Actualizando...")
             
             # Lógica para actualizar el mapa de la empresa
             root_path = self.company_path_maps[self.current_company].get("root")
@@ -2613,16 +3104,15 @@ class App(customtkinter.CTk):
                 structure = mapper.generate_structure()
                 self.company_path_maps[self.current_company] = structure
                 self.save_configuration() # Guardar el nuevo mapa
-                print("Mapa de archivos actualizado y guardado.")
+                # print("Mapa de archivos actualizado y guardado.")
 
-                # Refrescar la UI desde el hilo principal
-                if self.current_sidebar_selection:
-                    self.after(0, self.change_page, self.current_sidebar_selection)
-                
-                self.after(100, lambda: show_custom_messagebox(self, "Actualización", "Los archivos han sido actualizados.", icon_type="info"))
+                # En lugar de recargar toda la página, solo actualizamos el mapa en memoria
+                # No llamamos a change_page para evitar interrumpir al usuario
+                # La interfaz se actualizará naturalmente cuando el usuario navegue
 
             except Exception as e:
-                print(f"Error actualizando el mapa de archivos: {e}")
+                # print(f"Error actualizando el mapa de archivos: {e}")
+                pass  # Silenciosamente ignorar errores en modo producción
 
             self.last_update_time = time.time()
 
@@ -2661,39 +3151,42 @@ class App(customtkinter.CTk):
     def generate_company_map(self, company_name, root_path, callback_on_finish, log_callback):
         def mapping_thread():
             try:
-                mapper = DocumentMapper(root_path, update_callback=log_callback)
+                # No mostrar mensajes en la terminal durante el mapeo
+                mapper = DocumentMapper(root_path)  # Sin callback para evitar mensajes
                 structure = mapper.generate_structure()
                 self.company_path_maps[company_name] = structure
-                self.after(0, lambda: log_callback(f"Mapa para '{company_name}' generado con {structure['total_files']} archivos y {structure['total_folders']} carpetas."))
+                # Solo registrar en el log interno, no en la terminal
+                # self.after(0, lambda: log_callback(f"Mapa para '{company_name}' generado con {structure['total_files']} archivos y {structure['total_folders']} carpetas."))
                 self.after(0, lambda: callback_on_finish(company_name, True, None))
             except Exception as e:
                 error_msg = f"No se pudo generar el mapa para '{company_name}': {str(e)}"
-                show_custom_messagebox(self, "Error de Mapeo", f"Error: {error_msg}", icon_type="alerta")
+                # show_custom_messagebox(self, "Error de Mapeo", f"Error: {error_msg}", icon_type="alerta")
+                self.after(0, lambda: callback_on_finish(company_name, False, error_msg))
         thread = threading.Thread(target=mapping_thread, daemon=True)
         thread.start()
 
     def _find_path_for_submodule(self, module_name, submodule_name):
     # --- MENSAJES DE DEPURACIÓN SOLICITADOS ---
-        print(f"[DEBUG] submodule_name solicitado: '{submodule_name}'")
+        # print(f"[DEBUG] submodule_name solicitado: '{submodule_name}'")
     # ------------------------------------------
 
         # 1. Extraer el código numérico
         match = re.match(r'^([\d\.]+)', submodule_name)
         if not match:
-            print(f"[ERROR] No se pudo extraer el código de '{submodule_name}'")
+            # print(f"[ERROR] No se pudo extraer el código de '{submodule_name}'")
             return None, "Formato de submódulo inválido."
         
         submodule_code = match.group(1)
-        print(f"Código extraído: '{submodule_code}'")
+        # print(f"Código extraído: '{submodule_code}'")
 
         # 2. Obtener el mapa
         if not self.current_company:
-            print("[ERROR] No hay empresa seleccionada.")
+            # print("[ERROR] No hay empresa seleccionada.")
             return None, "No se ha seleccionado ninguna empresa."
        
         company_map = self.company_path_maps.get(self.current_company)
         if not company_map or 'structure' not in company_map:
-            print(f"[ERROR] No se encontró mapa para la empresa '{self.current_company}'.")
+            # print(f"[ERROR] No se encontró mapa para la empresa '{self.current_company}'.")
             return None, f"No se encontró mapa para '{self.current_company}'."
 
         # 3. Función de búsqueda recursiva con depuración
@@ -2705,19 +3198,19 @@ class App(customtkinter.CTk):
                 file_name = file_info.get('name', '')
                 # Solución: Filtrar caracteres no ASCII para evitar UnicodeEncodeError en terminales cp1252
                 safe_file_name = ''.join(char if ord(char) < 128 else '?' for char in file_name)
-                print(f"{indent} -> Comparando nombre de archivo '{safe_file_name}' con código '{submodule_code}'")
+                # print(f"{indent} -> Comparando nombre de archivo '{safe_file_name}' con código '{submodule_code}'")
                 if file_name.startswith(submodule_code):
                     path = file_info.get('path')
-                    print(f"{indent}   [ÉXITO] Coincidencia de archivo encontrada! Ruta: {path}")
+                    # print(f"{indent}   [ÉXITO] Coincidencia de archivo encontrada! Ruta: {path}")
                     return path
 
             # Itera sobre los subdirectorios del nodo actual
             for subdir_name, subdir_node in directory_node.get('subdirectories', {}).items():
-                print(f"{indent} -> Comparando nombre de carpeta '{subdir_name}' con código '{submodule_code}'")
+                # print(f"{indent} -> Comparando nombre de carpeta '{subdir_name}' con código '{submodule_code}'")
                 # Comprueba si el nombre del subdirectorio comienza con el código
                 if subdir_name.startswith(submodule_code):
                     path = subdir_node.get('path')
-                    print(f"{indent}   [ÉXITO] Coincidencia de carpeta encontrada! Ruta: {path}")
+                    # print(f"{indent}   [ÉXITO] Coincidencia de carpeta encontrada! Ruta: {path}")
                     return path
                 
                 # Si no, sigue buscando recursivamente dentro de ese subdirectorio
@@ -2728,14 +3221,14 @@ class App(customtkinter.CTk):
             return None
 
         # 4. Iniciar la búsqueda
-        print(f"Iniciando búsqueda recursiva en la estructura de '{company_map['structure'].get('name', 'RAIZ')}'")
+        # print(f"Iniciando búsqueda recursiva en la estructura de '{company_map['structure'].get('name', 'RAIZ')}'")
         found_path = _recursive_search(company_map['structure'])
 
         if found_path:
-            print(f"--- Búsqueda finalizada. Ruta final: {found_path} ---")
+            # print(f"--- Búsqueda finalizada. Ruta final: {found_path} ---")
             return found_path, f"Ruta encontrada para {submodule_code}."
         else:
-            print(f"--- Búsqueda finalizada. No se encontró ruta para el código '{submodule_code}'. ---")
+            # print(f"--- Búsqueda finalizada. No se encontró ruta para el código '{submodule_code}'. ---")
             return None, f"Código '{submodule_code}' no encontrado en el mapa."
 
     def open_llm_chat(self):

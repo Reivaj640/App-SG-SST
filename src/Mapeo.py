@@ -17,13 +17,14 @@ class DocumentMapper:
             'errors': [],
             'structure': {}
         }
-        self._log(f"Iniciando mapeo de: {self.root_path}")
+        # No mostrar mensaje de inicio en la terminal
+        # self._log(f"Iniciando mapeo de: {self.root_path}")
 
     def _log(self, message):
         if self.update_callback:
             self.update_callback(message)
-        else:
-            print(message)
+        # En la aplicación principal, no mostramos mensajes en la terminal
+        # Solo se muestran si hay un callback de actualización
 
     def get_file_info(self, file_path):
         try:
