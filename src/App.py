@@ -1,5 +1,5 @@
 "--------------------------------------------------------------------"
-    #Esta es la Versión 0.1 del código de la aplicación SG-SST
+    #Esta es la Versión 0.1 del código de la aplicación SG-SST.
 "--------------------------------------------------------------------"
 
 
