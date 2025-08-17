@@ -34591,8 +34591,8 @@
     },
     "Tempoactiva": {
         "root": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS",
-        "scan_date": "2025-08-10T13:27:16.951756",
-        "total_files": 1076,
+        "scan_date": "2025-08-17T07:27:45.872365",
+        "total_files": 1088,
         "total_folders": 346,
         "errors": [],
         "structure": {
@@ -36061,12 +36061,12 @@
                                         {
                                             "name": "GI-FO-012 CONTROL DE REMISIONES.xlsx",
                                             "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-FO-012 CONTROL DE REMISIONES.xlsx",
-                                            "size": 8714,
+                                            "size": 8771,
                                             "created": "2017-09-05T10:52:48.498000",
-                                            "modified": "2025-07-05T06:51:56.332000",
+                                            "modified": "2025-08-17T07:24:54.412000",
                                             "extension": ".xlsx",
                                             "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                            "checksum": "5e813f85d8f9c02e5fea1f11bc5e40ea"
+                                            "checksum": "b17db4b2ba34749fc2e50bb9d99e2733"
                                         },
                                         {
                                             "name": "GI-OD-007 REMISION A EPS CERVANTES_PEREZ_ARMANDO_LUIS 20250415.docx",
@@ -36557,10 +36557,120 @@
                                             "extension": ".docx",
                                             "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                             "checksum": "159c6efa3153ecc59cb9c5a6d5a9d33d"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:25:38.226000",
+                                            "modified": "2025-08-17T06:25:38.286000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "c1a9d93f85c1223951c521d89b0a6f1b"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_1.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_1.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:26:34.902000",
+                                            "modified": "2025-08-17T06:26:34.960000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "afd2b90513231d5db91bb7fab594eb23"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_2.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_2.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:32:00.022000",
+                                            "modified": "2025-08-17T06:32:00.114000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "50e3caa68716d02b4f15d33adadd891f"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_3.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_3.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:38:06.413000",
+                                            "modified": "2025-08-17T06:38:06.468000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "4cab99d01da3bad23268ab2f1dd2faf2"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_4.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_4.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:40:54.730000",
+                                            "modified": "2025-08-17T06:40:54.786000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "268e8de89d457aec20a342d76f6f62e4"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_5.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_5.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:46:42.506000",
+                                            "modified": "2025-08-17T06:46:42.566000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "f3e3b0cd9b1f62822541ed22a9524833"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_6.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_6.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:53:34.403000",
+                                            "modified": "2025-08-17T06:53:34.464000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "5d4f5fce9a0e85423b3d9b72ea564c17"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_7.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_7.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T06:58:15.058000",
+                                            "modified": "2025-08-17T06:58:15.104000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "b969bd65a62520710f7eb3777ebe6b90"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_8.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_8.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T07:04:17.223000",
+                                            "modified": "2025-08-17T07:04:17.288000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "af241d4b0787f28d2041687b8bd28213"
+                                        },
+                                        {
+                                            "name": "GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_9.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\GI-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_9.docx",
+                                            "size": 83634,
+                                            "created": "2025-08-17T07:24:53.899000",
+                                            "modified": "2025-08-17T07:24:53.950000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "44e2df913580917b3fe7dd61e697168d"
+                                        },
+                                        {
+                                            "name": "~$-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_9.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\3. Gesti\u00f3n de la Salud\\3.1.6 Restricciones y recomendaciones m\u00e9dicas\\3.1.6.1. Remisiones EPS\\~$-OD-007 REMISION A EPS DELGADO ANAYA EVA MARIA 20250817_9.docx",
+                                            "size": 162,
+                                            "created": "2025-08-17T07:27:45.869000",
+                                            "modified": "2025-08-17T07:27:45.878000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "a7c7193597b98c08a9f82348f2e21e30"
                                         }
                                     ],
                                     "subdirectories": {},
-                                    "file_count": 51,
+                                    "file_count": 62,
                                     "dir_count": 0
                                 }
                             },
@@ -42143,7 +42253,7 @@
                                     "created": "2017-09-05T10:40:54.179000",
                                     "modified": "2017-04-26T16:00:24",
                                     "extension": ".pub",
-                                    "mime_type": "application/vnd.ms-publisher",
+                                    "mime_type": null,
                                     "checksum": "e041168324ad109641517a5601084287"
                                 },
                                 {
@@ -43817,18 +43927,28 @@
                                     "created": "2024-11-21T11:27:34.818000",
                                     "files": [
                                         {
-                                            "name": "ACT-OD-010 CARTA DE DESIGANCION.doc",
-                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\1. Recursos\\1.1.1 Responsable del SG\\2. Designaci\u00f3n del Responsable SG-SST\\ACT-OD-010 CARTA DE DESIGANCION.doc",
-                                            "size": 187392,
-                                            "created": "2024-11-21T11:27:34.871000",
-                                            "modified": "2025-03-28T09:04:03.399000",
-                                            "extension": ".doc",
-                                            "mime_type": "application/msword",
-                                            "checksum": "755beb85e14c2be3a0826832637747d4"
+                                            "name": "ACT-OD-010 CARTA DE DESIGANCION.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\1. Recursos\\1.1.1 Responsable del SG\\2. Designaci\u00f3n del Responsable SG-SST\\ACT-OD-010 CARTA DE DESIGANCION.docx",
+                                            "size": 154725,
+                                            "created": "2025-08-11T06:56:53.615000",
+                                            "modified": "2025-08-11T06:56:54.660000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "ce4073776ef3df50ed6d8f58235b3ec6"
+                                        },
+                                        {
+                                            "name": "ACT-OD-010 CARTA DE DESIGANCION PESV.docx",
+                                            "path": "G:\\Mi unidad\\2. Trabajo\\1. SG-SST\\2. Temporales Comfa\\1. Tempoactiva Est SAS\\1. Recursos\\1.1.1 Responsable del SG\\2. Designaci\u00f3n del Responsable SG-SST\\ACT-OD-010 CARTA DE DESIGANCION PESV.docx",
+                                            "size": 155283,
+                                            "created": "2025-08-14T15:59:03.155000",
+                                            "modified": "2025-08-14T16:04:06.671000",
+                                            "extension": ".docx",
+                                            "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "checksum": "5ec4a09f8160cdd6625512f7084f4e58"
                                         }
                                     ],
                                     "subdirectories": {},
-                                    "file_count": 1,
+                                    "file_count": 2,
                                     "dir_count": 0
                                 },
                                 "1. Licencia Responsable del SG-SST": {
